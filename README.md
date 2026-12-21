@@ -11,16 +11,16 @@
 ### 동작
 
 - 채널별 `archive.txt`(`--download-archive`)로 신규 영상만 증분 동기화합니다.
-- 영상/오디오, `.info.json`, 설명, 썸네일, 자막/자동자막, 댓글, 라이브 채팅 리플레이를 전역(`yt-archiver.json`) 및 채널별로 켜고 끌 수 있습니다.
-- 내장 `HttpListener` 웹 UI에서 아카이브 검색, Range 스트리밍 재생(`.srt`→WebVTT 변환), 댓글 열람, 실시간 로그(SSE)를 제공합니다.
+- 영상/오디오, `.info.json`, 설명, 썸네일, 자막/자동자막(`ko,en` 또는 `all`), 댓글, 라이브 채팅 리플레이를 전역(`yt-archiver.json`) 및 채널별로 켜고 끌 수 있습니다.
+- 내장 `HttpListener` 웹 UI에서 아카이브 검색, Range 스트리밍 재생(`.srt`→WebVTT 변환), 댓글 열람, 실시간 로그(SSE), 다크모드를 제공합니다.
 - Discord 웹훅 알림과 내장 주기 스케줄러 / OS 스케줄러(`systemd --user`, `crontab`, Windows 작업 스케줄러) 생성을 지원합니다.
 
-### 빠른 시작
+### 설치 및 빌드
 
 ```bash
 # 의존성 설치
-sudo pacman -S yt-dlp ffmpeg        # Arch Linux
-brew install yt-dlp ffmpeg          # macOS
+sudo pacman -S yt-dlp ffmpeg              # Arch Linux
+brew install yt-dlp ffmpeg                # macOS
 winget install yt-dlp.yt-dlp Gyan.FFmpeg  # Windows
 ```
 
@@ -32,21 +32,39 @@ dotnet build YtArchiver.sln -c Release
 dotnet run --project tests/YtArchiver.Tests -c Release --no-build
 ```
 
-```bash
-# 기본 사용
-BIN=./src/YtArchiver/bin/Release/net10.0/yt-archiver
+### 사용법
 
-$BIN init
-$BIN doctor
-$BIN add https://www.youtube.com/@handle --id mych --max-res 1080 --no-comments
-$BIN sync mych --dry-run
-$BIN sync mych
-$BIN search "검색어"
-$BIN serve --host 127.0.0.1 --port 8080
+#### 1. 웹 대시보드
+
+```bash
+./src/YtArchiver/bin/Release/net10.0/yt-archiver serve
+# http://127.0.0.1:8080 접속 (포트 변경: --port 9000, 외부 접속: --host 0.0.0.0)
 ```
 
+1. 좌측 `채널` → `채널 추가`에서 YouTube 채널 URL을 등록합니다. 필요 시 접힘 메뉴에서 항목 제외, 최대 해상도, 자막 언어(`all` = 전체 자막), 브라우저 쿠키를 개별 지정합니다.
+2. 채널 행의 `동기화` 또는 좌측 하단 `전체 동기화`를 누릅니다. 진행 상황은 `로그` 탭에서 실시간으로 확인합니다.
+3. 완료 후 `아카이브` 탭에서 제목·채널·태그·ID로 검색하고 항목을 클릭해 바로 재생하거나 댓글을 확인합니다.
+4. `설정` 탭에서 기본 수집 항목, Discord 웹훅 알림, 내장 자동 실행 주기를 변경하고 저장합니다.
+
+#### 2. CLI
+
 ```bash
-# Discord 웹훅 / 예약 실행
+BIN=./src/YtArchiver/bin/Release/net10.0/yt-archiver
+
+$BIN init                                              # yt-archiver.json, archives/, logs/ 생성
+$BIN doctor                                            # yt-dlp, ffmpeg, 디스크 상태 확인
+$BIN add https://www.youtube.com/@handle --id mych     # 채널 추가
+$BIN add https://www.youtube.com/@m2 --id m2 --max-res 1080 --sub-langs all --no-comments --cookies-browser firefox
+$BIN sync mych --dry-run                               # 시뮬레이션
+$BIN sync mych                                         # 단일 채널 동기화
+$BIN sync-all                                          # 활성 채널 전체 동기화
+$BIN list                                              # 채널 목록 및 용량
+$BIN search "검색어"                                    # 아카이브 영상 검색
+```
+
+Discord 웹훅 및 예약 실행:
+
+```bash
 $BIN config set discord_webhook "https://discord.com/api/webhooks/..."
 $BIN config set discord_enabled true
 $BIN discord test
@@ -55,10 +73,11 @@ $BIN schedule systemd --interval daily --install
 $BIN schedule windows --interval daily
 ```
 
+#### 3. 단독 경량 스크립트 (빌드 불필요)
+
 ```bash
-# 단독 경량 스크립트 (빌드 불필요)
-./scripts/yt-archive.sh https://www.youtube.com/@handle --max-res 1080 --no-comments
-.\scripts\yt-archive.ps1 -Url "https://www.youtube.com/@handle" -MaxRes 1080 -NoComments
+./scripts/yt-archive.sh https://www.youtube.com/@handle --max-res 1080 --sub-langs all --no-comments
+.\scripts\yt-archive.ps1 -Url "https://www.youtube.com/@handle" -MaxRes 1080 -SubLangs all -NoComments
 ```
 
 ### 구조
@@ -99,16 +118,16 @@ Cross-platform YouTube channel archiver CLI and local web dashboard built on .NE
 ### Behavior
 
 - Syncs only new uploads per channel using `archive.txt` (`--download-archive`).
-- Toggles video/audio, `.info.json`, description, thumbnail, manual/auto subtitles, comments, and live chat replay globally (`yt-archiver.json`) or per channel.
-- Serves an embedded web UI via .NET `HttpListener` with archive search, HTTP 206 Range playback (`.srt` to WebVTT conversion), comment viewer, and SSE logs.
+- Toggles video/audio, `.info.json`, description, thumbnail, manual/auto subtitles (`ko,en` or `all`), comments, and live chat replay globally (`yt-archiver.json`) or per channel.
+- Serves an embedded web UI via .NET `HttpListener` with archive search, HTTP 206 Range playback (`.srt` to WebVTT conversion), comment viewer, SSE logs, and light/dark themes.
 - Supports Discord webhook notifications, a built-in interval scheduler, and `systemd --user` / `crontab` / Windows Task Scheduler config generation.
 
-### Quick Start
+### Install & Build
 
 ```bash
 # Dependencies
-sudo pacman -S yt-dlp ffmpeg        # Arch Linux
-brew install yt-dlp ffmpeg          # macOS
+sudo pacman -S yt-dlp ffmpeg              # Arch Linux
+brew install yt-dlp ffmpeg                # macOS
 winget install yt-dlp.yt-dlp Gyan.FFmpeg  # Windows
 ```
 
@@ -120,21 +139,39 @@ dotnet build YtArchiver.sln -c Release
 dotnet run --project tests/YtArchiver.Tests -c Release --no-build
 ```
 
-```bash
-# Basic usage
-BIN=./src/YtArchiver/bin/Release/net10.0/yt-archiver
+### Usage
 
-$BIN init
-$BIN doctor
-$BIN add https://www.youtube.com/@handle --id mych --max-res 1080 --no-comments
-$BIN sync mych --dry-run
-$BIN sync mych
-$BIN search "keyword"
-$BIN serve --host 127.0.0.1 --port 8080
+#### 1. Web Dashboard
+
+```bash
+./src/YtArchiver/bin/Release/net10.0/yt-archiver serve
+# Open http://127.0.0.1:8080 (custom port: --port 9000, LAN bind: --host 0.0.0.0)
 ```
 
+1. Open `채널` → `채널 추가` and paste a YouTube channel URL. Expand the optional sections to override archive items, max resolution, subtitle languages (`all` for all tracks), or browser cookies.
+2. Run a single channel sync or `전체 동기화` from the left rail and monitor progress in `로그`.
+3. Search archived videos in `아카이브` by title, channel, tag, or ID, then click a row to stream and inspect comments.
+4. Configure defaults, Discord webhooks, and the built-in periodic scheduler under `설정`.
+
+#### 2. CLI
+
 ```bash
-# Discord webhook & scheduling
+BIN=./src/YtArchiver/bin/Release/net10.0/yt-archiver
+
+$BIN init                                              # Create yt-archiver.json, archives/, logs/
+$BIN doctor                                            # Check yt-dlp, ffmpeg, disk free space
+$BIN add https://www.youtube.com/@handle --id mych     # Add channel
+$BIN add https://www.youtube.com/@m2 --id m2 --max-res 1080 --sub-langs all --no-comments --cookies-browser firefox
+$BIN sync mych --dry-run                               # Dry run
+$BIN sync mych                                         # Sync single channel
+$BIN sync-all                                          # Sync all enabled channels
+$BIN list                                              # List channels and disk usage
+$BIN search "keyword"                                  # Search archived videos
+```
+
+Discord webhook and OS scheduling:
+
+```bash
 $BIN config set discord_webhook "https://discord.com/api/webhooks/..."
 $BIN config set discord_enabled true
 $BIN discord test
@@ -143,10 +180,11 @@ $BIN schedule systemd --interval daily --install
 $BIN schedule windows --interval daily
 ```
 
+#### 3. Standalone Scripts (no build required)
+
 ```bash
-# Standalone scripts (no build required)
-./scripts/yt-archive.sh https://www.youtube.com/@handle --max-res 1080 --no-comments
-.\scripts\yt-archive.ps1 -Url "https://www.youtube.com/@handle" -MaxRes 1080 -NoComments
+./scripts/yt-archive.sh https://www.youtube.com/@handle --max-res 1080 --sub-langs all --no-comments
+.\scripts\yt-archive.ps1 -Url "https://www.youtube.com/@handle" -MaxRes 1080 -SubLangs all -NoComments
 ```
 
 ### Layout
