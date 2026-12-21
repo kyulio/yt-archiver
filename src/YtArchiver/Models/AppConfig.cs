@@ -10,6 +10,7 @@ public sealed class AppConfig
     public string FfmpegBin { get; set; } = "ffmpeg";
     public double MaxArchiveSizeGb { get; set; } = 0; // 0 = unlimited
     public double MinFreeSpaceGb { get; set; } = 0;   // 0 = disabled
+    public int MaxConcurrentJobs { get; set; } = 2;   // 1..8 parallel channel syncs
 
     public ArchiveOptions Defaults { get; set; } = ArchiveOptions.CreateGlobalDefaults();
     public DiscordConfig Discord { get; set; } = new();
@@ -72,6 +73,7 @@ public sealed class ArchiveOptions
     public string? LimitRate { get; set; }
     public int? Retries { get; set; }
     public int? FragmentRetries { get; set; }
+    public int? ConcurrentFragments { get; set; }
     public int? WrapperRetries { get; set; }
     public int? WrapperRetryDelay { get; set; }
 
@@ -115,6 +117,7 @@ public sealed class ArchiveOptions
         LimitRate = "",
         Retries = 10,
         FragmentRetries = 10,
+        ConcurrentFragments = 4,
         WrapperRetries = 2,
         WrapperRetryDelay = 30,
 
@@ -171,6 +174,7 @@ public sealed class ArchiveOptions
             LimitRate = ResolveStr(g.LimitRate, o.LimitRate),
             Retries = o.Retries ?? g.Retries,
             FragmentRetries = o.FragmentRetries ?? g.FragmentRetries,
+            ConcurrentFragments = o.ConcurrentFragments ?? g.ConcurrentFragments,
             WrapperRetries = o.WrapperRetries ?? g.WrapperRetries,
             WrapperRetryDelay = o.WrapperRetryDelay ?? g.WrapperRetryDelay,
 
@@ -209,6 +213,7 @@ public sealed class ArchiveOptions
         LimitRate = o.LimitRate,
         Retries = o.Retries,
         FragmentRetries = o.FragmentRetries,
+        ConcurrentFragments = o.ConcurrentFragments,
         WrapperRetries = o.WrapperRetries,
         WrapperRetryDelay = o.WrapperRetryDelay,
         CookiesFromBrowser = o.CookiesFromBrowser,

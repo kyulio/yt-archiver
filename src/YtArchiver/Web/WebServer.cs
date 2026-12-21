@@ -114,6 +114,8 @@ public sealed partial class WebServer
                         if (!string.IsNullOrWhiteSpace(incoming.FfmpegBin)) cfg.FfmpegBin = incoming.FfmpegBin.Trim();
                         cfg.MaxArchiveSizeGb = Math.Max(0, incoming.MaxArchiveSizeGb);
                         cfg.MinFreeSpaceGb = Math.Max(0, incoming.MinFreeSpaceGb);
+                        if (incoming.MaxConcurrentJobs > 0)
+                            cfg.MaxConcurrentJobs = Math.Clamp(incoming.MaxConcurrentJobs, 1, 8);
                         if (incoming.Defaults is not null) cfg.Defaults = incoming.Defaults;
                         if (incoming.Discord is not null) cfg.Discord = incoming.Discord;
                         if (incoming.Scheduler is not null) cfg.Scheduler = incoming.Scheduler;
@@ -216,7 +218,15 @@ public sealed partial class WebServer
 
             if (method == "POST" && path == "/api/stop")
             {
-                _archiver.RequestStop();
+                _archiver.RequestStop(null);
+                await WriteJsonAsync(res, 200, new { ok = true });
+                return;
+            }
+
+            if (method == "POST" && path.StartsWith("/api/stop/", StringComparison.Ordinal))
+            {
+                var id = Uri.UnescapeDataString(path["/api/stop/".Length..]);
+                _archiver.RequestStop(id);
                 await WriteJsonAsync(res, 200, new { ok = true });
                 return;
             }
@@ -392,6 +402,9 @@ public sealed partial class WebServer
         await WriteJsonAsync(res, 200, new
         {
             running = rt.Running,
+            activeCount = rt.ActiveCount,
+            activeJobs = rt.ActiveJobs,
+            maxConcurrentJobs = cfg.MaxConcurrentJobs,
             currentChannel = rt.CurrentChannel,
             currentAttempt = rt.CurrentAttempt,
             maxAttempts = rt.MaxAttempts,

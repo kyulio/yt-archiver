@@ -191,6 +191,13 @@ public static class YtDlpCommandBuilder
             args.Add(fragRetries.ToString());
         }
 
+        var concFrags = opt.ConcurrentFragments ?? 1;
+        if (concFrags > 1)
+        {
+            args.Add("--concurrent-fragments");
+            args.Add(Math.Clamp(concFrags, 1, 16).ToString());
+        }
+
         args.Add("--extractor-retries");
         args.Add("3");
 

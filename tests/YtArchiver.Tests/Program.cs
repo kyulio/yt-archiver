@@ -15,6 +15,7 @@ try
     TestCommandBuilderToggles(tmpRoot);
     await TestCatalogSearchAndCommentsAsync(tmpRoot);
     await TestMockSyncAndDiscordNotifierAsync(tmpRoot);
+    await TestParallelSyncAsync(tmpRoot);
     await TestDiskFreeAndStorageQuotaAsync(tmpRoot);
     TestScheduleGenerators(tmpRoot);
 
@@ -116,6 +117,7 @@ static void TestCommandBuilderToggles(string tmpRoot)
 
     var flat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { OrganizeSubfolders = false });
     Assert(!flat.Any(a => a.StartsWith("subtitle:")), "flat layout disables per-type output paths");
+    Assert(allOn.Contains("--concurrent-fragments") && allOn.Contains("4"), "concurrent fragments flag");
     Console.WriteLine("[PASS] yt-dlp command builder & toggles");
 }
 
@@ -250,6 +252,47 @@ static async Task TestMockSyncAndDiscordNotifierAsync(string tmpRoot)
     Assert(postedBodies.Count == 2, $"expected 2 Discord embeds (start+complete), got {postedBodies.Count}");
     Assert(postedBodies[1].Contains("아카이브 완료"), "Discord completion embed content");
     Console.WriteLine("[PASS] mock yt-dlp sync runner & Discord webhook embeds");
+}
+
+static async Task TestParallelSyncAsync(string tmpRoot)
+{
+    var dir = Path.Combine(tmpRoot, "parallel-test");
+    var cfgPath = Path.Combine(dir, "yt-archiver.json");
+    var mockScript = Path.Combine(dir, "slow-yt-dlp.sh");
+    Directory.CreateDirectory(dir);
+
+    File.WriteAllText(mockScript, """
+        #!/usr/bin/env bash
+        sleep 0.5
+        exit 0
+        """, new UTF8Encoding(false));
+
+    if (!OperatingSystem.IsWindows())
+    {
+        File.SetUnixFileMode(mockScript,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+    }
+
+    var store = new ConfigStore(cfgPath);
+    store.Update(c =>
+    {
+        c.YtDlpBin = mockScript;
+        c.MaxConcurrentJobs = 2;
+        c.Defaults.WrapperRetries = 0;
+    });
+    store.TryAddChannel(new ChannelConfig { Id = "p1", Name = "P1", Url = "https://www.youtube.com/@p1" }, out _);
+    store.TryAddChannel(new ChannelConfig { Id = "p2", Name = "P2", Url = "https://www.youtube.com/@p2" }, out _);
+
+    var archiver = new ArchiverService(store, new DiscordNotifier());
+    var sw = Stopwatch.StartNew();
+    var rc = await archiver.SyncAllAsync(null, dryRun: true, echoStdout: false);
+    sw.Stop();
+
+    Assert(rc == 0, "parallel sync exit 0");
+    Assert(sw.Elapsed.TotalMilliseconds < 950, $"expected parallel execution (<950ms), took {sw.Elapsed.TotalMilliseconds:F0}ms");
+    Console.WriteLine($"[PASS] parallel multi-channel sync ({sw.Elapsed.TotalMilliseconds:F0}ms for 2x500ms jobs)");
 }
 
 static async Task TestDiskFreeAndStorageQuotaAsync(string tmpRoot)

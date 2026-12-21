@@ -817,6 +817,8 @@ details.fold[open] summary::after { content: "−"; }
             <div class="field"><label for="g_limitRate">대역폭 제한 (예: 5M)</label><input type="text" id="g_limitRate"></div>
             <div class="field"><label for="g_retries">yt-dlp 재시도</label><input type="number" id="g_retries" min="0"></div>
             <div class="field"><label for="g_fragmentRetries">조각 재시도</label><input type="number" id="g_fragmentRetries" min="0"></div>
+            <div class="field"><label for="g_maxConcurrentJobs">동시 채널 동기화 수 (1~8)</label><input type="number" id="g_maxConcurrentJobs" min="1" max="8"></div>
+            <div class="field"><label for="g_concurrentFragments">동시 조각 다운로드 (-N, 1~16)</label><input type="number" id="g_concurrentFragments" min="1" max="16"></div>
             <div class="field"><label for="g_wrapperRetries">래퍼 재시도</label><input type="number" id="g_wrapperRetries" min="0"></div>
             <div class="field"><label for="g_wrapperRetryDelay">래퍼 대기 (초)</label><input type="number" id="g_wrapperRetryDelay" min="1"></div>
           </div>
@@ -1007,6 +1009,7 @@ let searchTimer = null;
 let liveLines = [];
 let sse = null;
 let isRunning = false;
+let activeChannelIds = new Set();
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -1118,11 +1121,19 @@ async function refreshStatus() {
     const dot = document.getElementById('jobDot');
     const txt = document.getElementById('jobText');
     const btn = document.getElementById('btnMainSync');
+    const prevActiveKey = [...activeChannelIds].sort().join(',');
+    activeChannelIds = new Set((st.activeJobs || []).map(j => j.channelId));
+    const nextActiveKey = [...activeChannelIds].sort().join(',');
+    if (prevActiveKey !== nextActiveKey) renderChannelsTable();
+
     if (isRunning) {
       dot.className = 's-dot run';
-      txt.textContent = `${st.currentChannel || '...'} (${st.currentAttempt}/${st.maxAttempts})`;
+      const cnt = st.activeCount || 1;
+      txt.textContent = cnt > 1
+        ? `${cnt}개 동시 실행 (${st.currentChannel})` + (st.queuedJobs > 0 ? ` +대기 ${st.queuedJobs}` : '')
+        : `${st.currentChannel || '...'} (${st.currentAttempt}/${st.maxAttempts})` + (st.queuedJobs > 0 ? ` +대기 ${st.queuedJobs}` : '');
       btn.className = 'accent';
-      btn.textContent = '동기화 중지';
+      btn.textContent = cnt > 1 ? '전체 중지' : '동기화 중지';
     } else {
       dot.className = 's-dot on';
       txt.textContent = st.schedulerEnabled ? `대기 중 · ${st.schedulerIntervalMinutes}분` : '대기 중';
@@ -1327,6 +1338,13 @@ async function refreshChannels() {
       channelsCache.map(c => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`).join('');
     if ([...logSel.options].some(o => o.value === prevLog)) logSel.value = prevLog;
 
+    renderChannelsTable();
+  } catch (e) {
+    toast('채널 로드 실패: ' + e.message);
+  }
+}
+
+function renderChannelsTable() {
     const wrap = document.getElementById('channelsTableWrap');
     if (channelsCache.length === 0) {
       wrap.innerHTML = '<div class="empty">등록된 채널이 없습니다. 우측 상단의 <b>채널 추가</b> 버튼을 눌러 시작하세요.</div>';
@@ -1347,29 +1365,33 @@ async function refreshChannels() {
         </thead>
         <tbody>
           ${channelsCache.map(c => {
+            const runningNow = activeChannelIds.has(c.id);
             const syncTxt = !c.hasSynced ? '기록 없음'
               : (c.lastExitCode === 0 ? esc(c.lastSyncStr) : `<span style="color:var(--accent);">${esc(c.lastSyncStr)} (err ${c.lastExitCode})</span>`);
+            const stateHtml = runningNow
+              ? `<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--accent);"><span class="s-dot run"></span>동기화 중</span>`
+              : `<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><span class="s-dot ${c.enabled ? 'on' : 'off'}"></span>${c.enabled ? '활성' : '중지'}</span>`;
+            const actionBtn = runningNow
+              ? `<button class="sm accent" onclick="stopJob('${esc(c.id)}')">중지</button>`
+              : `<button class="sm primary" onclick="syncChannel('${esc(c.id)}', false)">동기화</button>`;
             return `
               <tr>
                 <td>
                   <div class="ch-title" onclick="openChannelDrawer('${esc(c.id)}')">${esc(c.name)}</div>
                   <a class="ch-url" href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(c.url)}</a>
                 </td>
-                <td><span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;"><span class="s-dot ${c.enabled ? 'on' : 'off'}"></span>${c.enabled ? '활성' : '중지'}</span></td>
+                <td>${stateHtml}</td>
                 <td class="mono" style="text-align:right;">${c.videoCount.toLocaleString()}</td>
                 <td class="mono" style="text-align:right;white-space:nowrap;">${esc(c.diskSizeHuman)}</td>
                 <td class="mono" style="font-size:12px;color:var(--ink-3);white-space:nowrap;">${syncTxt}</td>
                 <td style="text-align:right;white-space:nowrap;">
-                  <button class="sm primary" onclick="syncChannel('${esc(c.id)}', false)">동기화</button>
+                  ${actionBtn}
                   <button class="link sm" onclick="openChannelDrawer('${esc(c.id)}')">편집</button>
                 </td>
               </tr>`;
           }).join('')}
         </tbody>
       </table>`;
-  } catch (e) {
-    toast('채널 로드 실패: ' + e.message);
-  }
 }
 
 function openChannelDrawer(id) {
@@ -1510,10 +1532,12 @@ async function syncAll(dryRun) {
   }
 }
 
-async function stopJob() {
+async function stopJob(channelId) {
   try {
-    await api('/api/stop', { method: 'POST', body: '{}' });
-    toast('중지 신호를 보냈습니다.');
+    const url = channelId ? '/api/stop/' + encodeURIComponent(channelId) : '/api/stop';
+    await api(url, { method: 'POST', body: '{}' });
+    toast(channelId ? `'${channelId}' 중지 요청` : '전체 중지 요청');
+    await refreshStatus();
   } catch (e) {
     toast('중지 실패: ' + e.message);
   }
@@ -1567,6 +1591,7 @@ async function loadGlobalConfig() {
     document.getElementById('g_logDir').value = c.logDir || '';
     document.getElementById('g_maxArchiveSizeGb').value = c.maxArchiveSizeGb ?? 0;
     document.getElementById('g_minFreeSpaceGb').value = c.minFreeSpaceGb ?? 0;
+    document.getElementById('g_maxConcurrentJobs').value = c.maxConcurrentJobs ?? 2;
     document.getElementById('g_ytDlpBin').value = c.ytDlpBin || 'yt-dlp';
     document.getElementById('g_ffmpegBin').value = c.ffmpegBin || 'ffmpeg';
 
@@ -1585,7 +1610,7 @@ async function loadGlobalConfig() {
     TRI_FIELDS.forEach(([k]) => { document.getElementById('g_' + k).checked = Boolean(d[k]); });
     ['videoFormat','mergeFormat','subLangs','subFormat','limitRate','cookiesFromBrowser','cookiesFile','outputTemplate','extraArgs']
       .forEach(k => { document.getElementById('g_' + k).value = d[k] ?? ''; });
-    ['maxResolution','sleepInterval','maxSleepInterval','sleepRequests','sleepSubtitles','retries','fragmentRetries','wrapperRetries','wrapperRetryDelay']
+    ['maxResolution','sleepInterval','maxSleepInterval','sleepRequests','sleepSubtitles','retries','fragmentRetries','concurrentFragments','wrapperRetries','wrapperRetryDelay']
       .forEach(k => { document.getElementById('g_' + k).value = d[k] ?? 0; });
     syncMediaModeUI();
   } catch (e) {
@@ -1599,7 +1624,7 @@ async function saveGlobalConfig() {
   TRI_FIELDS.forEach(([k]) => { defaults[k] = document.getElementById('g_' + k).checked; });
   ['videoFormat','mergeFormat','subLangs','subFormat','limitRate','cookiesFromBrowser','cookiesFile','outputTemplate','extraArgs']
     .forEach(k => { defaults[k] = document.getElementById('g_' + k).value.trim(); });
-  ['maxResolution','sleepInterval','maxSleepInterval','sleepRequests','sleepSubtitles','retries','fragmentRetries','wrapperRetries','wrapperRetryDelay']
+  ['maxResolution','sleepInterval','maxSleepInterval','sleepRequests','sleepSubtitles','retries','fragmentRetries','concurrentFragments','wrapperRetries','wrapperRetryDelay']
     .forEach(k => { defaults[k] = parseInt(document.getElementById('g_' + k).value, 10) || 0; });
 
   const payload = {
@@ -1607,6 +1632,7 @@ async function saveGlobalConfig() {
     logDir: document.getElementById('g_logDir').value.trim(),
     maxArchiveSizeGb: Math.max(0, parseFloat(document.getElementById('g_maxArchiveSizeGb').value) || 0),
     minFreeSpaceGb: Math.max(0, parseFloat(document.getElementById('g_minFreeSpaceGb').value) || 0),
+    maxConcurrentJobs: Math.min(8, Math.max(1, parseInt(document.getElementById('g_maxConcurrentJobs').value, 10) || 2)),
     ytDlpBin: document.getElementById('g_ytDlpBin').value.trim(),
     ffmpegBin: document.getElementById('g_ffmpegBin').value.trim(),
     defaults,

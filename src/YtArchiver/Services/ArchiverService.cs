@@ -9,25 +9,31 @@ public sealed class ArchiverService
 {
     private const int LogRingCap = 1000;
 
+    private sealed class ActiveJobState
+    {
+        public string ChannelId { get; init; } = string.Empty;
+        public int Attempt { get; set; }
+        public int MaxAttempts { get; set; }
+        public bool DryRun { get; init; }
+        public DateTimeOffset StartedAt { get; init; }
+        public Process? Process { get; set; }
+        public CancellationTokenSource Cts { get; init; } = null!;
+    }
+
     private readonly ConfigStore _configStore;
     private readonly DiscordNotifier _discord;
-    private readonly Channel<SyncRequest> _queue = Channel.CreateUnbounded<SyncRequest>();
     private readonly Lock _stateLock = new();
     private readonly LinkedList<LogEntry> _ring = new();
     private readonly List<Channel<LogEntry>> _logSubscribers = [];
+    private readonly Dictionary<string, ActiveJobState> _activeJobs = new(StringComparer.Ordinal);
+    private readonly Queue<SyncRequest> _pendingQueue = new();
+    private readonly HashSet<string> _pendingChannelIds = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _queueSignal = new(0);
 
     private long _nextSeq = 1;
-    private bool _running;
-    private string? _currentChannel;
-    private int _currentAttempt;
-    private int _maxAttempts;
-    private int _queuedJobs;
-    private DateTimeOffset? _startedAt;
-    private DateTimeOffset? _finishedAt;
+    private DateTimeOffset? _lastStartedAt;
+    private DateTimeOffset? _lastFinishedAt;
     private int _lastExitCode;
-
-    private Process? _activeProcess;
-    private CancellationTokenSource? _activeJobCts;
 
     public event Func<string, Task>? ChannelSynced;
 
@@ -41,15 +47,32 @@ public sealed class ArchiverService
     {
         lock (_stateLock)
         {
+            var actives = _activeJobs.Values
+                .OrderBy(a => a.StartedAt)
+                .Select(a => new ActiveJobInfo
+                {
+                    ChannelId = a.ChannelId,
+                    Attempt = a.Attempt,
+                    MaxAttempts = a.MaxAttempts,
+                    DryRun = a.DryRun,
+                    StartedAt = a.StartedAt
+                })
+                .ToList();
+
+            var first = actives.FirstOrDefault();
             return new RuntimeStatus
             {
-                Running = _running,
-                CurrentChannel = _currentChannel,
-                CurrentAttempt = _currentAttempt,
-                MaxAttempts = _maxAttempts,
-                QueuedJobs = _queuedJobs,
-                StartedAt = _startedAt,
-                FinishedAt = _finishedAt,
+                Running = actives.Count > 0,
+                ActiveCount = actives.Count,
+                ActiveJobs = actives,
+                CurrentChannel = actives.Count <= 1
+                    ? first?.ChannelId
+                    : string.Join(", ", actives.Select(a => a.ChannelId)),
+                CurrentAttempt = first?.Attempt ?? 0,
+                MaxAttempts = first?.MaxAttempts ?? 0,
+                QueuedJobs = _pendingQueue.Count,
+                StartedAt = first?.StartedAt ?? _lastStartedAt,
+                FinishedAt = _lastFinishedAt,
                 LastExitCode = _lastExitCode
             };
         }
@@ -79,71 +102,178 @@ public sealed class ArchiverService
 
     public void Enqueue(SyncRequest req)
     {
-        lock (_stateLock)
-        {
-            _queuedJobs++;
-        }
-        _queue.Writer.TryWrite(req);
-        AppendLog($"[queue] 작업 등록: {(string.IsNullOrEmpty(req.ChannelId) ? "전체 채널" : req.ChannelId)} (trigger={req.Trigger}{(req.DryRun ? ", dry-run" : "")})", false, null);
-    }
+        var cfg = _configStore.Snapshot();
+        var targets = new List<string>();
 
-    public void RequestStop()
-    {
-        Process? proc;
-        CancellationTokenSource? cts;
-        lock (_stateLock)
+        if (string.IsNullOrWhiteSpace(req.ChannelId))
         {
-            proc = _activeProcess;
-            cts = _activeJobCts;
-        }
-        try { cts?.Cancel(); } catch { }
-        try
-        {
-            if (proc is not null && !proc.HasExited)
+            targets.AddRange(cfg.Channels.Where(c => c.Enabled).Select(c => c.Id));
+            if (targets.Count == 0)
             {
-                proc.Kill(entireProcessTree: true);
+                AppendLog("[queue] 활성화된 채널이 없습니다.", false, null);
+                return;
             }
         }
-        catch { }
-        AppendLog("[control] 중지 신호를 전송했습니다.", false, null);
+        else
+        {
+            targets.Add(req.ChannelId);
+        }
+
+        var added = 0;
+        lock (_stateLock)
+        {
+            foreach (var chId in targets)
+            {
+                if (_activeJobs.ContainsKey(chId) || _pendingChannelIds.Contains(chId))
+                {
+                    continue;
+                }
+                _pendingQueue.Enqueue(new SyncRequest
+                {
+                    ChannelId = chId,
+                    DryRun = req.DryRun,
+                    CliOverrides = req.CliOverrides,
+                    Trigger = req.Trigger
+                });
+                _pendingChannelIds.Add(chId);
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            _queueSignal.Release();
+            AppendLog($"[queue] {added}개 채널 작업 등록 ({string.Join(", ", targets)}{(req.DryRun ? ", dry-run" : "")})", false, null);
+        }
+        else
+        {
+            AppendLog("[queue] 이미 실행 중이거나 대기 중인 채널입니다.", false, null);
+        }
+    }
+
+    public void RequestStop(string? channelId = null)
+    {
+        List<ActiveJobState> toStop;
+        lock (_stateLock)
+        {
+            if (!string.IsNullOrWhiteSpace(channelId))
+            {
+                toStop = _activeJobs.TryGetValue(channelId, out var one) ? [one] : [];
+            }
+            else
+            {
+                toStop = [.. _activeJobs.Values];
+                _pendingQueue.Clear();
+                _pendingChannelIds.Clear();
+            }
+        }
+
+        foreach (var job in toStop)
+        {
+            try { job.Cts.Cancel(); } catch { }
+            try
+            {
+                if (job.Process is not null && !job.Process.HasExited)
+                {
+                    job.Process.Kill(entireProcessTree: true);
+                }
+            }
+            catch { }
+        }
+
+        AppendLog(string.IsNullOrWhiteSpace(channelId)
+            ? "[control] 모든 작업에 중지 신호를 전송했습니다."
+            : $"[control] '{channelId}' 작업에 중지 신호를 전송했습니다.", false, null);
     }
 
     public async Task RunQueueLoopAsync(CancellationToken hostCt)
     {
-        await foreach (var req in _queue.Reader.ReadAllAsync(hostCt))
+        var runningTasks = new List<Task>();
+
+        while (!hostCt.IsCancellationRequested)
         {
-            lock (_stateLock)
+            var launched = false;
+            var maxConc = Math.Clamp(_configStore.Snapshot().MaxConcurrentJobs, 1, 8);
+
+            while (true)
             {
-                _queuedJobs = Math.Max(0, _queuedJobs - 1);
-            }
-            try
-            {
-                if (string.IsNullOrWhiteSpace(req.ChannelId))
+                SyncRequest? nextReq = null;
+                lock (_stateLock)
                 {
-                    await SyncAllAsync(req.CliOverrides, req.DryRun, echoStdout: false, hostCt);
+                    if (_activeJobs.Count >= maxConc || _pendingQueue.Count == 0)
+                    {
+                        break;
+                    }
+
+                    // Find next queued request whose channel isn't currently active
+                    var count = _pendingQueue.Count;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var candidate = _pendingQueue.Dequeue();
+                        var cid = candidate.ChannelId!;
+                        if (!_activeJobs.ContainsKey(cid))
+                        {
+                            _pendingChannelIds.Remove(cid);
+                            nextReq = candidate;
+                            break;
+                        }
+                        _pendingQueue.Enqueue(candidate);
+                    }
                 }
-                else
+
+                if (nextReq is null) break;
+                launched = true;
+
+                var reqCopy = nextReq;
+                var task = Task.Run(async () =>
                 {
-                    var cfg = _configStore.Snapshot();
-                    var ch = cfg.Channels.FirstOrDefault(c => c.Id.Equals(req.ChannelId, StringComparison.Ordinal));
-                    if (ch is not null)
+                    try
                     {
-                        await SyncChannelAsync(cfg, ch, req.CliOverrides, req.DryRun, echoStdout: false, hostCt);
+                        var cfg = _configStore.Snapshot();
+                        var ch = cfg.Channels.FirstOrDefault(c => c.Id.Equals(reqCopy.ChannelId, StringComparison.Ordinal));
+                        if (ch is not null)
+                        {
+                            await SyncChannelAsync(cfg, ch, reqCopy.CliOverrides, reqCopy.DryRun, echoStdout: false, hostCt);
+                        }
+                        else
+                        {
+                            AppendLog($"[warn] 채널 '{reqCopy.ChannelId}'을(를) 찾을 수 없습니다.", false, null);
+                        }
                     }
-                    else
+                    catch (OperationCanceledException) when (hostCt.IsCancellationRequested)
                     {
-                        AppendLog($"[warn] 채널 '{req.ChannelId}'을(를) 찾을 수 없습니다.", false, null);
                     }
+                    catch (Exception ex)
+                    {
+                        AppendLog($"[{reqCopy.ChannelId}] 예외: {ex.Message}", false, null);
+                    }
+                    finally
+                    {
+                        _queueSignal.Release();
+                    }
+                }, hostCt);
+
+                runningTasks.Add(task);
+            }
+
+            runningTasks.RemoveAll(t => t.IsCompleted);
+
+            if (!launched)
+            {
+                try
+                {
+                    await _queueSignal.WaitAsync(hostCt);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
                 }
             }
-            catch (OperationCanceledException) when (hostCt.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                AppendLog($"[error] 작업 처리 중 예외: {ex.Message}", false, null);
-            }
+        }
+
+        if (runningTasks.Count > 0)
+        {
+            try { await Task.WhenAll(runningTasks); } catch { }
         }
     }
 
@@ -151,7 +281,8 @@ public sealed class ArchiverService
         ArchiveOptions? cliOverride,
         bool dryRun,
         bool echoStdout,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int? maxConcurrencyOverride = null)
     {
         var cfg = _configStore.Snapshot();
         var enabled = cfg.Channels.Where(c => c.Enabled).ToList();
@@ -161,17 +292,41 @@ public sealed class ArchiverService
             return 0;
         }
 
-        var overall = 0;
-        foreach (var ch in enabled)
+        var maxConc = Math.Clamp(maxConcurrencyOverride ?? cfg.MaxConcurrentJobs, 1, 8);
+        if (maxConc > 1 && enabled.Count > 1)
         {
-            if (ct.IsCancellationRequested)
+            AppendLog($"=== 병렬 동기화 시작: {enabled.Count}개 채널 (동시 실행 최대 {maxConc}개) ===", echoStdout, null);
+        }
+
+        using var sem = new SemaphoreSlim(maxConc, maxConc);
+        var overall = 0;
+        var overallLock = new Lock();
+
+        var tasks = enabled.Select(async ch =>
+        {
+            await sem.WaitAsync(ct);
+            try
             {
-                overall = 130;
-                break;
+                if (ct.IsCancellationRequested) return;
+                var res = await SyncChannelAsync(cfg, ch, cliOverride, dryRun, echoStdout, ct);
+                if (res.ExitCode != 0)
+                {
+                    lock (overallLock) overall = res.ExitCode;
+                }
             }
-            var res = await SyncChannelAsync(cfg, ch, cliOverride, dryRun, echoStdout, ct);
-            if (res.ExitCode != 0) overall = res.ExitCode;
-            if (res.Cancelled) break;
+            finally
+            {
+                sem.Release();
+            }
+        }).ToList();
+
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+            return 130;
         }
         return overall;
     }
@@ -199,155 +354,167 @@ public sealed class ArchiverService
         var retryDelay = Math.Max(1, resolved.WrapperRetryDelay ?? 30);
 
         using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var jobState = new ActiveJobState
+        {
+            ChannelId = ch.Id,
+            Attempt = 1,
+            MaxAttempts = maxAttempts,
+            DryRun = dryRun,
+            StartedAt = DateTimeOffset.UtcNow,
+            Cts = jobCts
+        };
+
         lock (_stateLock)
         {
-            _running = true;
-            _currentChannel = ch.Id;
-            _currentAttempt = 1;
-            _maxAttempts = maxAttempts;
-            _startedAt = DateTimeOffset.UtcNow;
-            _activeJobCts = jobCts;
+            _activeJobs[ch.Id] = jobState;
+            _lastStartedAt = jobState.StartedAt;
         }
 
         using var logWriter = new StreamWriter(logFile, append: true, new UTF8Encoding(false)) { AutoFlush = true };
 
-        AppendLog($"=== Sync started: {ch.Id} ({ch.Url}){(dryRun ? " [DRY-RUN]" : "")} ===", echoStdout, logWriter);
+        void LogCh(string msg) => AppendLog($"[{ch.Id}] {msg}", echoStdout, logWriter);
 
-        if (!dryRun && !CheckStorageQuota(cfg, ch.Id, resolved, out var quotaReason))
+        try
         {
-            AppendLog($"[quota] {quotaReason} — 동기화를 건너뜁니다.", echoStdout, logWriter);
-            sw.Stop();
-            SaveLastSyncMeta(chDir, DateTimeOffset.UtcNow, 28);
-            lock (_stateLock)
+            LogCh($"=== Sync started ({ch.Url}){(dryRun ? " [DRY-RUN]" : "")} ===");
+
+            if (!dryRun && !CheckStorageQuota(cfg, ch.Id, resolved, out var quotaReason))
             {
-                _running = false;
-                _currentChannel = null;
-                _finishedAt = DateTimeOffset.UtcNow;
-                _lastExitCode = 28;
-                _activeJobCts = null;
-            }
-            var quotaRes = new SyncResult
-            {
-                ChannelId = ch.Id,
-                ChannelName = ch.Name,
-                ExitCode = 28,
-                NewVideos = 0,
-                TotalVideos = beforeCount,
-                Duration = sw.Elapsed,
-                DryRun = false,
-                Cancelled = false
-            };
-            await _discord.NotifyResultAsync(cfg.Discord, quotaRes, CancellationToken.None);
-            return quotaRes;
-        }
-
-        AppendLog($"CMD: {YtDlpCommandBuilder.FormatPreview(cfg.YtDlpBin, args)}", echoStdout, logWriter);
-
-        await _discord.NotifyStartAsync(cfg.Discord, ch, dryRun, ct);
-
-        var exitCode = 0;
-        var cancelled = false;
-        var quotaExceeded = false;
-
-        for (var attempt = 1; attempt <= maxAttempts; attempt++)
-        {
-            if (jobCts.IsCancellationRequested)
-            {
-                cancelled = true;
-                exitCode = 130;
-                break;
-            }
-
-            lock (_stateLock) _currentAttempt = attempt;
-
-            if (attempt > 1)
-            {
-                AppendLog($"Retry attempt {attempt}/{maxAttempts} after {retryDelay}s delay...", echoStdout, logWriter);
-                try
+                LogCh($"[quota] {quotaReason} — 동기화를 건너뜁니다.");
+                sw.Stop();
+                SaveLastSyncMeta(chDir, DateTimeOffset.UtcNow, 28);
+                var quotaRes = new SyncResult
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(retryDelay), jobCts.Token);
+                    ChannelId = ch.Id,
+                    ChannelName = ch.Name,
+                    ExitCode = 28,
+                    NewVideos = 0,
+                    TotalVideos = beforeCount,
+                    Duration = sw.Elapsed,
+                    DryRun = false,
+                    Cancelled = false
+                };
+                lock (_stateLock)
+                {
+                    _lastExitCode = 28;
+                    _lastFinishedAt = DateTimeOffset.UtcNow;
                 }
-                catch (OperationCanceledException)
+                await _discord.NotifyResultAsync(cfg.Discord, quotaRes, CancellationToken.None);
+                return quotaRes;
+            }
+
+            LogCh($"CMD: {YtDlpCommandBuilder.FormatPreview(cfg.YtDlpBin, args)}");
+            await _discord.NotifyStartAsync(cfg.Discord, ch, dryRun, ct);
+
+            var exitCode = 0;
+            var cancelled = false;
+            var quotaExceeded = false;
+
+            for (var attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                if (jobCts.IsCancellationRequested)
                 {
                     cancelled = true;
                     exitCode = 130;
                     break;
                 }
-            }
 
-            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(jobCts.Token);
-            Task? monitorTask = null;
-            var hasQuota = !dryRun && (cfg.MaxArchiveSizeGb > 0 || cfg.MinFreeSpaceGb > 0 || (resolved.MaxChannelSizeGb ?? 0) > 0);
-            if (hasQuota)
-            {
-                monitorTask = MonitorQuotaAsync(cfg, ch.Id, resolved, attemptCts, reason =>
+                lock (_stateLock) jobState.Attempt = attempt;
+
+                if (attempt > 1)
                 {
-                    quotaExceeded = true;
-                    AppendLog($"[quota] {reason} — 동기화를 자동 중단합니다.", echoStdout, logWriter);
-                });
+                    LogCh($"Retry attempt {attempt}/{maxAttempts} after {retryDelay}s delay...");
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(retryDelay), jobCts.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        cancelled = true;
+                        exitCode = 130;
+                        break;
+                    }
+                }
+
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(jobCts.Token);
+                Task? monitorTask = null;
+                var hasQuota = !dryRun && (cfg.MaxArchiveSizeGb > 0 || cfg.MinFreeSpaceGb > 0 || (resolved.MaxChannelSizeGb ?? 0) > 0);
+                if (hasQuota)
+                {
+                    monitorTask = MonitorQuotaAsync(cfg, ch.Id, resolved, attemptCts, reason =>
+                    {
+                        quotaExceeded = true;
+                        LogCh($"[quota] {reason} — 동기화를 자동 중단합니다.");
+                    });
+                }
+
+                (exitCode, cancelled) = await RunSingleProcessAsync(jobState, cfg.YtDlpBin, args, echoStdout, logWriter, attemptCts.Token);
+                if (monitorTask is not null)
+                {
+                    attemptCts.Cancel();
+                    try { await monitorTask; } catch { }
+                }
+
+                if (quotaExceeded)
+                {
+                    exitCode = 28;
+                    cancelled = false;
+                    break;
+                }
+                if (exitCode == 0 || exitCode == 127 || cancelled)
+                {
+                    break;
+                }
             }
 
-            (exitCode, cancelled) = await RunSingleProcessAsync(cfg.YtDlpBin, args, echoStdout, logWriter, attemptCts.Token);
-            if (monitorTask is not null)
+            sw.Stop();
+            var afterCount = CountArchiveLines(archiveFile);
+            var newVideos = Math.Max(0, afterCount - beforeCount);
+
+            LogCh($"=== Sync finished (exit={exitCode}, +{newVideos} new, {sw.Elapsed.TotalSeconds:F1}s) ===");
+
+            if (!dryRun)
             {
-                attemptCts.Cancel();
-                try { await monitorTask; } catch { }
+                SaveLastSyncMeta(chDir, DateTimeOffset.UtcNow, exitCode);
             }
 
-            if (quotaExceeded)
+            lock (_stateLock)
             {
-                exitCode = 28; // ENOSPC-style quota exit code
-                cancelled = false;
-                break;
+                _lastFinishedAt = DateTimeOffset.UtcNow;
+                _lastExitCode = exitCode;
             }
-            if (exitCode == 0 || exitCode == 127 || cancelled)
+
+            var result = new SyncResult
             {
-                break;
+                ChannelId = ch.Id,
+                ChannelName = ch.Name,
+                ExitCode = exitCode,
+                NewVideos = newVideos,
+                TotalVideos = afterCount,
+                Duration = sw.Elapsed,
+                DryRun = dryRun,
+                Cancelled = cancelled
+            };
+
+            if (!dryRun && ChannelSynced is not null)
+            {
+                try { await ChannelSynced.Invoke(ch.Id); } catch { }
+            }
+
+            await _discord.NotifyResultAsync(cfg.Discord, result, CancellationToken.None);
+            return result;
+        }
+        finally
+        {
+            lock (_stateLock)
+            {
+                _activeJobs.Remove(ch.Id);
             }
         }
-
-        sw.Stop();
-        var afterCount = CountArchiveLines(archiveFile);
-        var newVideos = Math.Max(0, afterCount - beforeCount);
-
-        AppendLog($"=== Sync finished: {ch.Id} (exit={exitCode}, +{newVideos} new, {sw.Elapsed.TotalSeconds:F1}s) ===", echoStdout, logWriter);
-
-        if (!dryRun)
-        {
-            SaveLastSyncMeta(chDir, DateTimeOffset.UtcNow, exitCode);
-        }
-
-        lock (_stateLock)
-        {
-            _running = false;
-            _currentChannel = null;
-            _finishedAt = DateTimeOffset.UtcNow;
-            _lastExitCode = exitCode;
-            _activeJobCts = null;
-        }
-
-        var result = new SyncResult
-        {
-            ChannelId = ch.Id,
-            ChannelName = ch.Name,
-            ExitCode = exitCode,
-            NewVideos = newVideos,
-            TotalVideos = afterCount,
-            Duration = sw.Elapsed,
-            DryRun = dryRun,
-            Cancelled = cancelled
-        };
-
-        if (!dryRun && ChannelSynced is not null)
-        {
-            try { await ChannelSynced.Invoke(ch.Id); } catch { }
-        }
-
-        await _discord.NotifyResultAsync(cfg.Discord, result, CancellationToken.None);
-        return result;
     }
 
     private async Task<(int ExitCode, bool Cancelled)> RunSingleProcessAsync(
+        ActiveJobState jobState,
         string bin,
         List<string> args,
         bool echoStdout,
@@ -374,17 +541,17 @@ public sealed class ArchiverService
         {
             if (!proc.Start())
             {
-                AppendLog($"ERROR: Failed to start '{bin}'.", echoStdout, logWriter);
+                AppendLog($"[{jobState.ChannelId}] ERROR: Failed to start '{bin}'.", echoStdout, logWriter);
                 return (127, false);
             }
         }
         catch (Exception ex)
         {
-            AppendLog($"ERROR: Failed to execute '{bin}': {ex.Message}", echoStdout, logWriter);
+            AppendLog($"[{jobState.ChannelId}] ERROR: Failed to execute '{bin}': {ex.Message}", echoStdout, logWriter);
             return (127, false);
         }
 
-        lock (_stateLock) _activeProcess = proc;
+        lock (_stateLock) jobState.Process = proc;
 
         using var reg = ct.Register(() =>
         {
@@ -395,8 +562,8 @@ public sealed class ArchiverService
             catch { }
         });
 
-        var stdoutTask = PumpStreamAsync(proc.StandardOutput, echoStdout, logWriter);
-        var stderrTask = PumpStreamAsync(proc.StandardError, echoStdout, logWriter);
+        var stdoutTask = PumpStreamAsync(jobState.ChannelId, proc.StandardOutput, echoStdout, logWriter);
+        var stderrTask = PumpStreamAsync(jobState.ChannelId, proc.StandardError, echoStdout, logWriter);
 
         try
         {
@@ -414,19 +581,19 @@ public sealed class ArchiverService
         {
             lock (_stateLock)
             {
-                if (ReferenceEquals(_activeProcess, proc)) _activeProcess = null;
+                if (ReferenceEquals(jobState.Process, proc)) jobState.Process = null;
             }
         }
     }
 
-    private async Task PumpStreamAsync(StreamReader reader, bool echoStdout, StreamWriter logWriter)
+    private async Task PumpStreamAsync(string channelId, StreamReader reader, bool echoStdout, StreamWriter logWriter)
     {
         string? line;
         while ((line = await reader.ReadLineAsync()) is not null)
         {
             if (line.Length > 0)
             {
-                AppendLog(line, echoStdout, logWriter);
+                AppendLog($"[{channelId}] {line}", echoStdout, logWriter);
             }
         }
     }

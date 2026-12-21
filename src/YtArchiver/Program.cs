@@ -316,6 +316,7 @@ static int RunConfig(ConfigStore store, List<string> args)
                 case "log_dir": cfg.LogDir = ConfigStore.ExpandPath(val); break;
                 case "max_archive_size_gb": cfg.MaxArchiveSizeGb = Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); break;
                 case "min_free_space_gb": cfg.MinFreeSpaceGb = Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); break;
+                case "max_concurrent_jobs": cfg.MaxConcurrentJobs = Math.Clamp(int.Parse(val), 1, 8); break;
                 case "yt_dlp_bin": cfg.YtDlpBin = val; break;
                 case "ffmpeg_bin": cfg.FfmpegBin = val; break;
                 case "discord_enabled": cfg.Discord.Enabled = ParseBool(val); break;
@@ -492,6 +493,7 @@ static bool ApplyOptionKeyValue(ArchiveOptions o, string key, string val)
         case "limit_rate": o.LimitRate = val; return true;
         case "retries": o.Retries = ParseNullableInt(val); return true;
         case "fragment_retries": o.FragmentRetries = ParseNullableInt(val); return true;
+        case "concurrent_fragments": o.ConcurrentFragments = ParseNullableInt(val); return true;
         case "wrapper_retries": o.WrapperRetries = ParseNullableInt(val); return true;
         case "wrapper_retry_delay": o.WrapperRetryDelay = ParseNullableInt(val); return true;
         case "cookies_from_browser": o.CookiesFromBrowser = val; return true;
@@ -554,6 +556,7 @@ static bool ParseArchiveFlags(
             case "--max-size-gb" when i + 1 < args.Count: opts.MaxChannelSizeGb = Math.Max(0, double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture)); break;
             case "--sleep" when i + 1 < args.Count: opts.SleepInterval = int.Parse(args[++i]); break;
             case "--max-sleep" when i + 1 < args.Count: opts.MaxSleepInterval = int.Parse(args[++i]); break;
+            case "--concurrent-fragments" when i + 1 < args.Count: opts.ConcurrentFragments = Math.Clamp(int.Parse(args[++i]), 1, 16); break;
             case "--set" when i + 1 < args.Count:
                 var kv = args[++i];
                 var eq = kv.IndexOf('=');

@@ -154,6 +154,8 @@ public sealed partial class ConfigStore
         if (string.IsNullOrWhiteSpace(loaded.FfmpegBin)) loaded.FfmpegBin = "ffmpeg";
         loaded.Defaults ??= ArchiveOptions.CreateGlobalDefaults();
         loaded.Defaults.OrganizeSubfolders ??= true;
+        loaded.Defaults.ConcurrentFragments ??= 4;
+        if (loaded.MaxConcurrentJobs <= 0) loaded.MaxConcurrentJobs = 2;
         loaded.Discord ??= new DiscordConfig();
         loaded.Scheduler ??= new SchedulerConfig();
         loaded.Channels ??= [];

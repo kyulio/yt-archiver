@@ -15,6 +15,15 @@ public sealed class LogEntry
     public string Text { get; set; } = string.Empty;
 }
 
+public sealed class ActiveJobInfo
+{
+    public string ChannelId { get; set; } = string.Empty;
+    public int Attempt { get; set; }
+    public int MaxAttempts { get; set; }
+    public bool DryRun { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+}
+
 public sealed class RuntimeStatus
 {
     public bool Running { get; set; }
@@ -22,6 +31,8 @@ public sealed class RuntimeStatus
     public int CurrentAttempt { get; set; }
     public int MaxAttempts { get; set; }
     public int QueuedJobs { get; set; }
+    public int ActiveCount { get; set; }
+    public List<ActiveJobInfo> ActiveJobs { get; set; } = [];
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
     public int LastExitCode { get; set; }
