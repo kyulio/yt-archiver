@@ -55,11 +55,34 @@ public static class DoctorService
     {
         try
         {
-            var probe = Directory.Exists(path) ? path : Directory.GetCurrentDirectory();
-            var root = Path.GetPathRoot(Path.GetFullPath(probe));
-            if (string.IsNullOrEmpty(root)) return -1;
-            var di = new DriveInfo(root);
-            return di.AvailableFreeSpace;
+            var expanded = ConfigStore.ExpandPath(path);
+            if (string.IsNullOrEmpty(expanded))
+            {
+                expanded = Directory.GetCurrentDirectory();
+            }
+
+            // Walk up to the nearest existing ancestor directory (handles not-yet-created folders)
+            var probe = expanded;
+            while (!string.IsNullOrEmpty(probe) && !Directory.Exists(probe))
+            {
+                var parent = Path.GetDirectoryName(probe);
+                if (string.IsNullOrEmpty(parent) || parent == probe) break;
+                probe = parent;
+            }
+            if (string.IsNullOrEmpty(probe) || !Directory.Exists(probe))
+            {
+                probe = Directory.GetCurrentDirectory();
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                var root = Path.GetPathRoot(probe);
+                if (string.IsNullOrEmpty(root)) return -1;
+                return new DriveInfo(root).AvailableFreeSpace;
+            }
+
+            // On Linux/macOS, DriveInfo(existingDir) calls statvfs on that exact mount point
+            return new DriveInfo(probe).AvailableFreeSpace;
         }
         catch
         {

@@ -99,16 +99,30 @@ public sealed partial class WebServer
                 {
                     var incoming = await ReadJsonAsync<AppConfig>(req);
                     if (incoming is null) { await WriteErrorAsync(res, 400, "Invalid JSON"); return; }
+                    var prevArchiveDir = _store.Snapshot().ArchiveDir;
+                    var newArchiveDir = prevArchiveDir;
                     _store.Update(cfg =>
                     {
-                        if (!string.IsNullOrWhiteSpace(incoming.ArchiveDir)) cfg.ArchiveDir = incoming.ArchiveDir.Trim();
-                        if (!string.IsNullOrWhiteSpace(incoming.LogDir)) cfg.LogDir = incoming.LogDir.Trim();
+                        if (!string.IsNullOrWhiteSpace(incoming.ArchiveDir))
+                        {
+                            cfg.ArchiveDir = ConfigStore.ExpandPath(incoming.ArchiveDir);
+                            newArchiveDir = cfg.ArchiveDir;
+                        }
+                        if (!string.IsNullOrWhiteSpace(incoming.LogDir))
+                            cfg.LogDir = ConfigStore.ExpandPath(incoming.LogDir);
                         if (!string.IsNullOrWhiteSpace(incoming.YtDlpBin)) cfg.YtDlpBin = incoming.YtDlpBin.Trim();
                         if (!string.IsNullOrWhiteSpace(incoming.FfmpegBin)) cfg.FfmpegBin = incoming.FfmpegBin.Trim();
+                        cfg.MaxArchiveSizeGb = Math.Max(0, incoming.MaxArchiveSizeGb);
+                        cfg.MinFreeSpaceGb = Math.Max(0, incoming.MinFreeSpaceGb);
                         if (incoming.Defaults is not null) cfg.Defaults = incoming.Defaults;
                         if (incoming.Discord is not null) cfg.Discord = incoming.Discord;
                         if (incoming.Scheduler is not null) cfg.Scheduler = incoming.Scheduler;
                     });
+                    if (!string.Equals(prevArchiveDir, newArchiveDir, StringComparison.Ordinal))
+                    {
+                        try { Directory.CreateDirectory(newArchiveDir); } catch { }
+                        _ = Task.Run(() => _catalog.RebuildAllAsync());
+                    }
                     await WriteJsonAsync(res, 200, new { ok = true });
                     return;
                 }
@@ -365,15 +379,15 @@ public sealed partial class WebServer
         var doc = DoctorService.Inspect(cfg);
         var rt = _archiver.GetStatus();
 
-        long totalVideos = 0, totalBytes = 0;
+        long totalVideos = 0;
         var enabledCount = 0;
         foreach (var ch in cfg.Channels)
         {
             if (ch.Enabled) enabledCount++;
             var st = ArchiverService.GetChannelStats(cfg, ch.Id);
             totalVideos += st.VideoCount;
-            totalBytes += st.DiskBytes;
         }
+        var totalBytes = ArchiverService.ComputeDirSize(cfg.ArchiveDir);
 
         await WriteJsonAsync(res, 200, new
         {
@@ -392,6 +406,8 @@ public sealed partial class WebServer
             diskFreeBytes = doc.DiskFreeBytes,
             diskFreeHuman = doc.DiskFreeHuman,
             archiveDir = cfg.ArchiveDir,
+            maxArchiveSizeGb = cfg.MaxArchiveSizeGb,
+            minFreeSpaceGb = cfg.MinFreeSpaceGb,
             os = doc.OsDescription,
             ytDlpVersion = doc.YtDlpVersion ?? "",
             ffmpegVersion = doc.FfmpegVersion ?? "",

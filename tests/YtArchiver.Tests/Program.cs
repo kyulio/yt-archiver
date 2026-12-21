@@ -15,6 +15,7 @@ try
     TestCommandBuilderToggles(tmpRoot);
     await TestCatalogSearchAndCommentsAsync(tmpRoot);
     await TestMockSyncAndDiscordNotifierAsync(tmpRoot);
+    await TestDiskFreeAndStorageQuotaAsync(tmpRoot);
     TestScheduleGenerators(tmpRoot);
 
     Console.WriteLine("ALL .NET TESTS PASSED!");
@@ -216,6 +217,45 @@ static async Task TestMockSyncAndDiscordNotifierAsync(string tmpRoot)
     Assert(postedBodies.Count == 2, $"expected 2 Discord embeds (start+complete), got {postedBodies.Count}");
     Assert(postedBodies[1].Contains("아카이브 완료"), "Discord completion embed content");
     Console.WriteLine("[PASS] mock yt-dlp sync runner & Discord webhook embeds");
+}
+
+static async Task TestDiskFreeAndStorageQuotaAsync(string tmpRoot)
+{
+    var nonExistentSubdir = Path.Combine(tmpRoot, "does-not-exist-yet", "nested");
+    var free = DoctorService.GetDiskFreeBytes(nonExistentSubdir);
+    Assert(free > 0, "GetDiskFreeBytes resolves nearest existing mount point");
+
+    var dir = Path.Combine(tmpRoot, "quota-test");
+    var cfgPath = Path.Combine(dir, "yt-archiver.json");
+    var store = new ConfigStore(cfgPath);
+    var snap = store.Snapshot();
+    var chDir = Path.Combine(snap.ArchiveDir, "qch");
+    Directory.CreateDirectory(chDir);
+    File.WriteAllBytes(Path.Combine(chDir, "blob.bin"), new byte[1024 * 1024]); // 1 MB
+
+    // 0.0005 GB (~512 KB) cap should block
+    snap.MaxArchiveSizeGb = 0.0005;
+    Assert(!ArchiverService.CheckStorageQuota(snap, "qch", snap.Defaults, out var r1) && r1.Contains("전체 아카이브"), "global quota blocks");
+
+    // Disable global, test per-channel cap
+    snap.MaxArchiveSizeGb = 0;
+    var chOpts = ArchiveOptions.Clone(snap.Defaults);
+    chOpts.MaxChannelSizeGb = 0.0005;
+    Assert(!ArchiverService.CheckStorageQuota(snap, "qch", chOpts, out var r2) && r2.Contains("qch"), "channel quota blocks");
+
+    // Test min free space cap (absurdly huge 9999999 GB)
+    chOpts.MaxChannelSizeGb = 0;
+    snap.MinFreeSpaceGb = 9999999;
+    Assert(!ArchiverService.CheckStorageQuota(snap, "qch", chOpts, out var r3) && r3.Contains("여유 공간"), "min free space blocks");
+
+    // Verify SyncChannelAsync returns exit 28 without running yt-dlp when over quota
+    snap.MinFreeSpaceGb = 0;
+    snap.MaxArchiveSizeGb = 0.0005;
+    var archiver = new ArchiverService(store, new DiscordNotifier());
+    var ch = new ChannelConfig { Id = "qch", Name = "QCh", Url = "https://www.youtube.com/@qch" };
+    var syncRes = await archiver.SyncChannelAsync(snap, ch, null, dryRun: false, echoStdout: false);
+    Assert(syncRes.ExitCode == 28, $"expected exit 28 on quota exceeded, got {syncRes.ExitCode}");
+    Console.WriteLine("[PASS] mount-point disk free check & storage quota enforcement");
 }
 
 static void TestScheduleGenerators(string tmpRoot)

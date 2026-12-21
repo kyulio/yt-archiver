@@ -726,6 +726,8 @@ details.fold[open] summary::after { content: "−"; }
           <div class="two-col">
             <div class="field"><label for="g_archiveDir">아카이브 폴더</label><input type="text" id="g_archiveDir"></div>
             <div class="field"><label for="g_logDir">로그 폴더</label><input type="text" id="g_logDir"></div>
+            <div class="field"><label for="g_maxArchiveSizeGb">최대 아카이브 용량 (GB, 0 = 무제한)</label><input type="number" id="g_maxArchiveSizeGb" min="0" step="0.5"></div>
+            <div class="field"><label for="g_minFreeSpaceGb">최소 여유 공간 유지 (GB, 0 = 미사용)</label><input type="number" id="g_minFreeSpaceGb" min="0" step="0.5"></div>
             <div class="field">
               <label for="g_mergeFormat">병합 컨테이너</label>
               <select id="g_mergeFormat">
@@ -916,8 +918,9 @@ details.fold[open] summary::after { content: "−"; }
         <div class="two-col">
           <div class="field"><label for="c_cookiesFromBrowser">브라우저 쿠키</label><input type="text" id="c_cookiesFromBrowser" placeholder="상속 (firefox 등)"></div>
           <div class="field"><label for="c_limitRate">속도 제한</label><input type="text" id="c_limitRate" placeholder="상속 (예: 5M)"></div>
+          <div class="field"><label for="c_maxChannelSizeGb">채널 최대 용량 (GB)</label><input type="text" id="c_maxChannelSizeGb" placeholder="무제한 (예: 50)"></div>
+          <div class="field"><label for="c_cookiesFile">쿠키 파일 경로</label><input type="text" id="c_cookiesFile" placeholder="상속"></div>
         </div>
-        <div class="field"><label for="c_cookiesFile">쿠키 파일 경로</label><input type="text" id="c_cookiesFile" placeholder="상속"></div>
         <div class="field"><label for="c_extraArgs">추가 yt-dlp 인자</label><input type="text" id="c_extraArgs" class="mono" placeholder="상속"></div>
       </details>
 
@@ -1079,8 +1082,9 @@ async function refreshStatus() {
     }
 
     const yt = st.ytDlpVersion ? `yt-dlp ${st.ytDlpVersion}` : 'yt-dlp 미설치';
+    const quota = st.maxArchiveSizeGb > 0 ? ` / ${st.maxArchiveSizeGb} GB` : '';
     document.getElementById('railMeta').textContent =
-      `${st.totalVideos.toLocaleString()}편 · ${st.totalSizeHuman}\n여유 ${st.diskFreeHuman} · ${yt}`;
+      `${st.totalVideos.toLocaleString()}편 · ${st.totalSizeHuman}${quota}\n여유 ${st.diskFreeHuman} · ${yt}`;
   } catch {}
 }
 
@@ -1348,6 +1352,7 @@ function openChannelDrawer(id) {
     document.getElementById('c_cookiesFromBrowser').value = o.cookiesFromBrowser ?? '';
     document.getElementById('c_cookiesFile').value = o.cookiesFile ?? '';
     document.getElementById('c_limitRate').value = o.limitRate ?? '';
+    document.getElementById('c_maxChannelSizeGb').value = o.maxChannelSizeGb ?? '';
     document.getElementById('c_extraArgs').value = o.extraArgs ?? '';
   } else {
     document.getElementById('channelForm').reset();
@@ -1377,6 +1382,8 @@ async function saveChannel() {
   overrides.cookiesFromBrowser = strOrNull('c_cookiesFromBrowser');
   overrides.cookiesFile = strOrNull('c_cookiesFile');
   overrides.limitRate = strOrNull('c_limitRate');
+  const mcs = document.getElementById('c_maxChannelSizeGb').value.trim();
+  overrides.maxChannelSizeGb = mcs === '' ? null : Math.max(0, parseFloat(mcs) || 0);
   overrides.extraArgs = strOrNull('c_extraArgs');
 
   const payload = {
@@ -1506,6 +1513,8 @@ async function loadGlobalConfig() {
     const d = c.defaults || {}, disc = c.discord || {}, sched = c.scheduler || {};
     document.getElementById('g_archiveDir').value = c.archiveDir || '';
     document.getElementById('g_logDir').value = c.logDir || '';
+    document.getElementById('g_maxArchiveSizeGb').value = c.maxArchiveSizeGb ?? 0;
+    document.getElementById('g_minFreeSpaceGb').value = c.minFreeSpaceGb ?? 0;
     document.getElementById('g_ytDlpBin').value = c.ytDlpBin || 'yt-dlp';
     document.getElementById('g_ffmpegBin').value = c.ffmpegBin || 'ffmpeg';
 
@@ -1541,6 +1550,8 @@ async function saveGlobalConfig() {
   const payload = {
     archiveDir: document.getElementById('g_archiveDir').value.trim(),
     logDir: document.getElementById('g_logDir').value.trim(),
+    maxArchiveSizeGb: Math.max(0, parseFloat(document.getElementById('g_maxArchiveSizeGb').value) || 0),
+    minFreeSpaceGb: Math.max(0, parseFloat(document.getElementById('g_minFreeSpaceGb').value) || 0),
     ytDlpBin: document.getElementById('g_ytDlpBin').value.trim(),
     ffmpegBin: document.getElementById('g_ffmpegBin').value.trim(),
     defaults,
@@ -1562,7 +1573,10 @@ async function saveGlobalConfig() {
   try {
     await api('/api/config', { method: 'PUT', body: JSON.stringify(payload) });
     toast('설정을 저장했습니다.');
-    refreshStatus();
+    await loadGlobalConfig();
+    await refreshStatus();
+    await refreshChannels();
+    await searchCatalog(1);
   } catch (e) {
     toast('저장 실패: ' + e.message);
   }

@@ -312,8 +312,10 @@ static int RunConfig(ConfigStore store, List<string> args)
         {
             switch (key)
             {
-                case "archive_dir": cfg.ArchiveDir = val; break;
-                case "log_dir": cfg.LogDir = val; break;
+                case "archive_dir": cfg.ArchiveDir = ConfigStore.ExpandPath(val); break;
+                case "log_dir": cfg.LogDir = ConfigStore.ExpandPath(val); break;
+                case "max_archive_size_gb": cfg.MaxArchiveSizeGb = Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); break;
+                case "min_free_space_gb": cfg.MinFreeSpaceGb = Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); break;
                 case "yt_dlp_bin": cfg.YtDlpBin = val; break;
                 case "ffmpeg_bin": cfg.FfmpegBin = val; break;
                 case "discord_enabled": cfg.Discord.Enabled = ParseBool(val); break;
@@ -496,6 +498,7 @@ static bool ApplyOptionKeyValue(ArchiveOptions o, string key, string val)
         case "cookies_file": o.CookiesFile = val; return true;
         case "output_template": o.OutputTemplate = val; return true;
         case "extra_args": o.ExtraArgs = val; return true;
+        case "max_channel_size_gb": o.MaxChannelSizeGb = val.Equals("inherit", StringComparison.OrdinalIgnoreCase) ? null : Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); return true;
         default: return false;
     }
 }
@@ -545,6 +548,7 @@ static bool ParseArchiveFlags(
             case "--cookies-browser" when i + 1 < args.Count: opts.CookiesFromBrowser = args[++i]; break;
             case "--cookies-file" when i + 1 < args.Count: opts.CookiesFile = args[++i]; break;
             case "--limit-rate" when i + 1 < args.Count: opts.LimitRate = args[++i]; break;
+            case "--max-size-gb" when i + 1 < args.Count: opts.MaxChannelSizeGb = Math.Max(0, double.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture)); break;
             case "--sleep" when i + 1 < args.Count: opts.SleepInterval = int.Parse(args[++i]); break;
             case "--max-sleep" when i + 1 < args.Count: opts.MaxSleepInterval = int.Parse(args[++i]); break;
             case "--set" when i + 1 < args.Count:

@@ -8,6 +8,8 @@ public sealed class AppConfig
     public string LogDir { get; set; } = string.Empty;
     public string YtDlpBin { get; set; } = "yt-dlp";
     public string FfmpegBin { get; set; } = "ffmpeg";
+    public double MaxArchiveSizeGb { get; set; } = 0; // 0 = unlimited
+    public double MinFreeSpaceGb { get; set; } = 0;   // 0 = disabled
 
     public ArchiveOptions Defaults { get; set; } = ArchiveOptions.CreateGlobalDefaults();
     public DiscordConfig Discord { get; set; } = new();
@@ -80,6 +82,7 @@ public sealed class ArchiveOptions
     // Output & advanced
     public string? OutputTemplate { get; set; }
     public string? ExtraArgs { get; set; }
+    public double? MaxChannelSizeGb { get; set; } // null = inherit/unlimited, 0 = unlimited
 
     public static ArchiveOptions CreateGlobalDefaults() => new()
     {
@@ -172,7 +175,8 @@ public sealed class ArchiveOptions
             CookiesFromBrowser = ResolveStr(g.CookiesFromBrowser, o.CookiesFromBrowser),
             CookiesFile = ResolveStr(g.CookiesFile, o.CookiesFile),
             OutputTemplate = ResolveStr(g.OutputTemplate, o.OutputTemplate),
-            ExtraArgs = ResolveStr(g.ExtraArgs, o.ExtraArgs)
+            ExtraArgs = ResolveStr(g.ExtraArgs, o.ExtraArgs),
+            MaxChannelSizeGb = o.MaxChannelSizeGb ?? g.MaxChannelSizeGb
         };
     }
 
@@ -207,7 +211,8 @@ public sealed class ArchiveOptions
         CookiesFromBrowser = o.CookiesFromBrowser,
         CookiesFile = o.CookiesFile,
         OutputTemplate = o.OutputTemplate,
-        ExtraArgs = o.ExtraArgs
+        ExtraArgs = o.ExtraArgs,
+        MaxChannelSizeGb = o.MaxChannelSizeGb
     };
 }
 

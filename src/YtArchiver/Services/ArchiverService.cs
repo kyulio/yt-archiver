@@ -212,12 +212,42 @@ public sealed class ArchiverService
         using var logWriter = new StreamWriter(logFile, append: true, new UTF8Encoding(false)) { AutoFlush = true };
 
         AppendLog($"=== Sync started: {ch.Id} ({ch.Url}){(dryRun ? " [DRY-RUN]" : "")} ===", echoStdout, logWriter);
+
+        if (!dryRun && !CheckStorageQuota(cfg, ch.Id, resolved, out var quotaReason))
+        {
+            AppendLog($"[quota] {quotaReason} — 동기화를 건너뜁니다.", echoStdout, logWriter);
+            sw.Stop();
+            SaveLastSyncMeta(chDir, DateTimeOffset.UtcNow, 28);
+            lock (_stateLock)
+            {
+                _running = false;
+                _currentChannel = null;
+                _finishedAt = DateTimeOffset.UtcNow;
+                _lastExitCode = 28;
+                _activeJobCts = null;
+            }
+            var quotaRes = new SyncResult
+            {
+                ChannelId = ch.Id,
+                ChannelName = ch.Name,
+                ExitCode = 28,
+                NewVideos = 0,
+                TotalVideos = beforeCount,
+                Duration = sw.Elapsed,
+                DryRun = false,
+                Cancelled = false
+            };
+            await _discord.NotifyResultAsync(cfg.Discord, quotaRes, CancellationToken.None);
+            return quotaRes;
+        }
+
         AppendLog($"CMD: {YtDlpCommandBuilder.FormatPreview(cfg.YtDlpBin, args)}", echoStdout, logWriter);
 
         await _discord.NotifyStartAsync(cfg.Discord, ch, dryRun, ct);
 
         var exitCode = 0;
         var cancelled = false;
+        var quotaExceeded = false;
 
         for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
@@ -245,7 +275,31 @@ public sealed class ArchiverService
                 }
             }
 
-            (exitCode, cancelled) = await RunSingleProcessAsync(cfg.YtDlpBin, args, echoStdout, logWriter, jobCts.Token);
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(jobCts.Token);
+            Task? monitorTask = null;
+            var hasQuota = !dryRun && (cfg.MaxArchiveSizeGb > 0 || cfg.MinFreeSpaceGb > 0 || (resolved.MaxChannelSizeGb ?? 0) > 0);
+            if (hasQuota)
+            {
+                monitorTask = MonitorQuotaAsync(cfg, ch.Id, resolved, attemptCts, reason =>
+                {
+                    quotaExceeded = true;
+                    AppendLog($"[quota] {reason} — 동기화를 자동 중단합니다.", echoStdout, logWriter);
+                });
+            }
+
+            (exitCode, cancelled) = await RunSingleProcessAsync(cfg.YtDlpBin, args, echoStdout, logWriter, attemptCts.Token);
+            if (monitorTask is not null)
+            {
+                attemptCts.Cancel();
+                try { await monitorTask; } catch { }
+            }
+
+            if (quotaExceeded)
+            {
+                exitCode = 28; // ENOSPC-style quota exit code
+                cancelled = false;
+                break;
+            }
             if (exitCode == 0 || exitCode == 127 || cancelled)
             {
                 break;
@@ -451,6 +505,77 @@ public sealed class ArchiverService
         }
         using var sr = new StreamReader(fs, Encoding.UTF8);
         return sr.ReadToEnd();
+    }
+
+    public static bool CheckStorageQuota(
+        AppConfig cfg,
+        string channelId,
+        ArchiveOptions resolved,
+        out string reason)
+    {
+        const double BytesPerGb = 1024d * 1024d * 1024d;
+        reason = string.Empty;
+
+        if (cfg.MaxArchiveSizeGb > 0)
+        {
+            var used = ComputeDirSize(cfg.ArchiveDir);
+            var maxBytes = (long)(cfg.MaxArchiveSizeGb * BytesPerGb);
+            if (used >= maxBytes)
+            {
+                reason = $"전체 아카이브 용량 제한 도달 ({ConfigStore.FormatBytes(used)} / {cfg.MaxArchiveSizeGb:0.##} GB)";
+                return false;
+            }
+        }
+
+        var chLimitGb = resolved.MaxChannelSizeGb ?? 0;
+        if (chLimitGb > 0)
+        {
+            var chUsed = ComputeDirSize(Path.Combine(cfg.ArchiveDir, channelId));
+            var chMaxBytes = (long)(chLimitGb * BytesPerGb);
+            if (chUsed >= chMaxBytes)
+            {
+                reason = $"채널 '{channelId}' 용량 제한 도달 ({ConfigStore.FormatBytes(chUsed)} / {chLimitGb:0.##} GB)";
+                return false;
+            }
+        }
+
+        if (cfg.MinFreeSpaceGb > 0)
+        {
+            var free = DoctorService.GetDiskFreeBytes(cfg.ArchiveDir);
+            var minFreeBytes = (long)(cfg.MinFreeSpaceGb * BytesPerGb);
+            if (free >= 0 && free <= minFreeBytes)
+            {
+                reason = $"디스크 여유 공간 부족 (여유 {ConfigStore.FormatBytes(free)} <= 최소 {cfg.MinFreeSpaceGb:0.##} GB)";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static async Task MonitorQuotaAsync(
+        AppConfig cfg,
+        string channelId,
+        ArchiveOptions resolved,
+        CancellationTokenSource attemptCts,
+        Action<string> onExceeded)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(attemptCts.Token))
+            {
+                if (!CheckStorageQuota(cfg, channelId, resolved, out var reason))
+                {
+                    onExceeded(reason);
+                    attemptCts.Cancel();
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     public static long CountArchiveLines(string archiveFile)

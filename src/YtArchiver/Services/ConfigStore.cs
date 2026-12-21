@@ -236,6 +236,18 @@ public sealed partial class ConfigStore
         return sb.ToString().Trim('-', '_');
     }
 
+    public static string ExpandPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+        var p = path.Trim();
+        if (p == "~" || p.StartsWith("~/", StringComparison.Ordinal) || p.StartsWith("~\\", StringComparison.Ordinal))
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            p = p.Length == 1 ? home : Path.Combine(home, p[2..]);
+        }
+        return Path.GetFullPath(p);
+    }
+
     public static string FormatBytes(long bytes)
     {
         if (bytes < 0) return "N/A";
