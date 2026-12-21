@@ -166,7 +166,22 @@ public sealed partial class WebServer
 
             if (path.StartsWith("/api/channels/", StringComparison.Ordinal))
             {
-                var id = Uri.UnescapeDataString(path["/api/channels/".Length..]);
+                var sub = path["/api/channels/".Length..];
+                if (method == "DELETE" && sub.EndsWith("/videos", StringComparison.Ordinal))
+                {
+                    var chId = Uri.UnescapeDataString(sub[..^"/videos".Length]);
+                    if (!ConfigStore.IsValidChannelId(chId)) { await WriteErrorAsync(res, 400, "Invalid channel ID"); return; }
+                    if (_archiver.GetStatus().ActiveJobs.Any(j => j.ChannelId.Equals(chId, StringComparison.Ordinal)))
+                    {
+                        await WriteErrorAsync(res, 409, "동기화 중인 채널의 영상은 삭제할 수 없습니다. 먼저 중지해 주세요.");
+                        return;
+                    }
+                    var purged = _catalog.PurgeChannelVideos(chId);
+                    await WriteJsonAsync(res, 200, new { ok = true, deleted = purged });
+                    return;
+                }
+
+                var id = Uri.UnescapeDataString(sub);
                 if (!ConfigStore.IsValidChannelId(id)) { await WriteErrorAsync(res, 400, "Invalid channel ID"); return; }
 
                 if (method == "PUT")
@@ -275,6 +290,29 @@ public sealed partial class WebServer
             {
                 var count = await _catalog.RebuildAllAsync(ct);
                 await WriteJsonAsync(res, 200, new { ok = true, count });
+                return;
+            }
+
+            if (method == "POST" && path == "/api/catalog/delete")
+            {
+                var body = await ReadJsonAsync<DeleteVideosBody>(req);
+                if (body?.Keys is null || body.Keys.Count == 0)
+                {
+                    await WriteErrorAsync(res, 400, "삭제할 영상을 선택해 주세요.");
+                    return;
+                }
+                var activeSet = _archiver.GetStatus().ActiveJobs.Select(j => j.ChannelId).ToHashSet(StringComparer.Ordinal);
+                foreach (var k in body.Keys)
+                {
+                    var e = _catalog.GetByKey(k);
+                    if (e is not null && activeSet.Contains(e.ChannelId))
+                    {
+                        await WriteErrorAsync(res, 409, $"채널 '{e.ChannelId}'이(가) 동기화 중입니다. 먼저 중지해 주세요.");
+                        return;
+                    }
+                }
+                var deleted = _catalog.DeleteVideos(body.Keys, body.RemoveFromArchive);
+                await WriteJsonAsync(res, 200, new { ok = true, deleted });
                 return;
             }
 
@@ -644,4 +682,5 @@ public sealed partial class WebServer
 
     private sealed record SyncTriggerBody(bool DryRun);
     private sealed record ScheduleInstallBody(string? Type, string? Expr);
+    private sealed record DeleteVideosBody(List<string>? Keys, bool RemoveFromArchive);
 }

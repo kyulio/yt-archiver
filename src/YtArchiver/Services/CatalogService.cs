@@ -147,6 +147,191 @@ public sealed class CatalogService
         }
     }
 
+    public int DeleteVideos(IReadOnlyList<string> keys, bool removeFromArchiveTxt = false)
+    {
+        if (keys.Count == 0) return 0;
+        var cfg = _configStore.Snapshot();
+        var root = Path.GetFullPath(cfg.ArchiveDir);
+        var deleted = 0;
+        var archiveIdsToRemoveByChannel = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
+        foreach (var key in keys.Distinct(StringComparer.Ordinal))
+        {
+            VideoEntry? entry;
+            lock (_lock)
+            {
+                _entries.TryGetValue(key, out entry);
+            }
+            if (entry is null) continue;
+
+            var ch = cfg.Channels.FirstOrDefault(c => c.Id.Equals(entry.ChannelId, StringComparison.Ordinal));
+            var chFolder = ch?.GetFolderName() ?? entry.ChannelId;
+            var chDir = Path.GetFullPath(Path.Combine(root, chFolder));
+
+            var dirsToPrune = new HashSet<string>(StringComparer.Ordinal);
+            var candidateRelPaths = new List<string?>
+            {
+                entry.MediaRelPath,
+                entry.ThumbnailRelPath,
+                entry.InfoJsonRelPath
+            };
+            foreach (var s in entry.Subtitles) candidateRelPaths.Add(s.RelPath);
+
+            // Also find sibling .description and .live_chat.json
+            if (!string.IsNullOrWhiteSpace(entry.InfoJsonRelPath) &&
+                entry.InfoJsonRelPath.EndsWith(".info.json", StringComparison.OrdinalIgnoreCase))
+            {
+                var infoFull = ResolveSafePath(entry.InfoJsonRelPath);
+                if (infoFull is not null)
+                {
+                    var stem = infoFull[..^".info.json".Length];
+                    var baseName = Path.GetFileName(stem);
+                    var infoDir = Path.GetDirectoryName(infoFull) ?? chDir;
+                    var videoDir = Path.GetFileName(infoDir).Equals("metadata", StringComparison.OrdinalIgnoreCase)
+                        ? (Directory.GetParent(infoDir)?.FullName ?? infoDir)
+                        : infoDir;
+
+                    TryDeleteFileInside(root, stem + ".description", dirsToPrune);
+                    TryDeleteFileInside(root, Path.Combine(videoDir, "subtitles", baseName + ".live_chat.json"), dirsToPrune);
+                    TryDeleteFileInside(root, Path.Combine(videoDir, baseName + ".live_chat.json"), dirsToPrune);
+                }
+            }
+
+            foreach (var rel in candidateRelPaths)
+            {
+                var full = ResolveSafePath(rel);
+                if (full is not null)
+                {
+                    TryDeleteFileInside(root, full, dirsToPrune);
+                }
+            }
+
+            // Clean up empty subfolders (metadata/thumbnails/subtitles) and empty video dir, never chDir
+            foreach (var dir in dirsToPrune.OrderByDescending(d => d.Length))
+            {
+                PruneEmptyParentsUpTo(dir, chDir);
+            }
+
+            if (removeFromArchiveTxt && !string.IsNullOrWhiteSpace(entry.VideoId))
+            {
+                if (!archiveIdsToRemoveByChannel.TryGetValue(chDir, out var idSet))
+                {
+                    idSet = new HashSet<string>(StringComparer.Ordinal);
+                    archiveIdsToRemoveByChannel[chDir] = idSet;
+                }
+                idSet.Add(entry.VideoId);
+            }
+
+            lock (_lock)
+            {
+                _entries.Remove(key);
+            }
+            deleted++;
+        }
+
+        foreach (var (chDir, idSet) in archiveIdsToRemoveByChannel)
+        {
+            RemoveIdsFromArchiveTxt(Path.Combine(chDir, "archive.txt"), idSet);
+        }
+
+        if (deleted > 0)
+        {
+            SavePersistedIndex(cfg.ArchiveDir);
+        }
+        return deleted;
+    }
+
+    public int PurgeChannelVideos(string channelId)
+    {
+        var cfg = _configStore.Snapshot();
+        var root = Path.GetFullPath(cfg.ArchiveDir);
+        var ch = cfg.Channels.FirstOrDefault(c => c.Id.Equals(channelId, StringComparison.Ordinal));
+        var chFolder = ch?.GetFolderName() ?? channelId;
+        var chDir = Path.GetFullPath(Path.Combine(root, chFolder));
+
+        if (!chDir.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            return 0;
+        }
+
+        if (Directory.Exists(chDir))
+        {
+            Directory.Delete(chDir, recursive: true);
+        }
+
+        int removed;
+        lock (_lock)
+        {
+            var keys = _entries.Values
+                .Where(v => v.ChannelId.Equals(channelId, StringComparison.Ordinal))
+                .Select(v => v.Key)
+                .ToList();
+            foreach (var k in keys) _entries.Remove(k);
+            removed = keys.Count;
+        }
+        SavePersistedIndex(cfg.ArchiveDir);
+        return removed;
+    }
+
+    private static void TryDeleteFileInside(string root, string fullPath, HashSet<string> dirsToPrune)
+    {
+        var normalized = Path.GetFullPath(fullPath);
+        if (!normalized.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return;
+        if (!File.Exists(normalized)) return;
+        try
+        {
+            File.Delete(normalized);
+            var parent = Path.GetDirectoryName(normalized);
+            if (!string.IsNullOrEmpty(parent)) dirsToPrune.Add(parent);
+        }
+        catch { }
+    }
+
+    private static void PruneEmptyParentsUpTo(string startDir, string stopDir)
+    {
+        var cur = Path.GetFullPath(startDir);
+        var boundary = Path.GetFullPath(stopDir);
+        while (!string.IsNullOrEmpty(cur) &&
+               cur.StartsWith(boundary + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            try
+            {
+                if (Directory.Exists(cur) && !Directory.EnumerateFileSystemEntries(cur).Any())
+                {
+                    Directory.Delete(cur);
+                    cur = Path.GetDirectoryName(cur) ?? string.Empty;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            catch
+            {
+                break;
+            }
+        }
+    }
+
+    private static void RemoveIdsFromArchiveTxt(string archiveFile, HashSet<string> videoIds)
+    {
+        if (!File.Exists(archiveFile) || videoIds.Count == 0) return;
+        try
+        {
+            var lines = File.ReadAllLines(archiveFile, Encoding.UTF8);
+            var kept = lines.Where(line =>
+            {
+                var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                return parts.Length < 2 || !videoIds.Contains(parts[^1]);
+            }).ToArray();
+            if (kept.Length != lines.Length)
+            {
+                File.WriteAllLines(archiveFile, kept, new UTF8Encoding(false));
+            }
+        }
+        catch { }
+    }
+
     public string? ResolveSafePath(string? relPath)
     {
         if (string.IsNullOrWhiteSpace(relPath)) return null;

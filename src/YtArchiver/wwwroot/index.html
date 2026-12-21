@@ -239,13 +239,41 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 
 .v-row {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
-  gap: 16px;
+  grid-template-columns: 22px 112px minmax(0, 1fr) auto;
+  gap: 14px;
   align-items: center;
   padding: 14px 6px;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
   transition: background-color 0.12s ease;
+}
+.v-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.select-bar {
+  padding: 10px 40px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-alt);
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.select-bar.show { display: flex; }
+.sheet-check {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  z-index: 2;
 }
 .v-row:hover { background: var(--paper-alt); }
 .v-row.selected { background: var(--accent-soft); }
@@ -584,8 +612,9 @@ details.fold[open] summary::after { content: "−"; }
     padding-left: 18px; padding-right: 18px;
   }
   .two-col { grid-template-columns: 1fr; }
-  .v-row { grid-template-columns: 92px minmax(0, 1fr); }
+  .v-row { grid-template-columns: 22px 92px minmax(0, 1fr); }
   .v-right { display: none; }
+  .select-bar { padding-left: 18px; padding-right: 18px; }
 }
 </style>
 </head>
@@ -645,7 +674,22 @@ details.fold[open] summary::after { content: "−"; }
           <option value="title">제목순</option>
         </select>
         <button class="link sm" id="modeToggle" onclick="toggleArchiveMode()">시트 보기</button>
+        <button class="link sm" onclick="toggleSelectAllPage()" id="btnSelectAll">전체 선택</button>
         <button class="link sm" onclick="reindexCatalog()">재색인</button>
+      </div>
+
+      <div class="select-bar" id="selectBar">
+        <div class="bar-group">
+          <span class="mono" id="selectCount">0편 선택</span>
+          <label style="display:inline-flex;align-items:center;gap:5px;color:var(--ink-2);cursor:pointer;">
+            <input type="checkbox" id="chkRemoveArchiveTxt" style="accent-color:var(--accent);">
+            archive.txt 기록도 삭제 (다시 받기 허용)
+          </label>
+        </div>
+        <div class="bar-group">
+          <button class="sm accent" onclick="deleteSelectedVideos()">선택 삭제</button>
+          <button class="link sm" onclick="clearSelection()">선택 해제</button>
+        </div>
       </div>
 
       <div class="archive-split closed" id="archiveSplit">
@@ -658,6 +702,7 @@ details.fold[open] summary::after { content: "−"; }
           <div class="insp-head">
             <span id="inspKicker"></span>
             <div class="bar-group">
+              <button class="link sm danger" onclick="deleteInspectorVideo()">삭제</button>
               <button class="link sm" id="btnWide" onclick="toggleWide()">넓게</button>
               <button class="link sm" onclick="closeInspector()">닫기</button>
             </div>
@@ -954,12 +999,17 @@ details.fold[open] summary::after { content: "−"; }
         <button type="button" onclick="closeChannelDrawer()">취소</button>
       </div>
 
-      <div id="drawerExtraActions" style="display:none;margin-top:20px;padding-top:14px;border-top:1px solid var(--line);justify-content:space-between;align-items:center;">
-        <div class="bar-group">
-          <button type="button" class="link sm" onclick="syncCurrentDrawer(true)">시뮬레이션</button>
-          <button type="button" class="link sm" onclick="viewCurrentDrawerLog()">로그 보기</button>
+      <div id="drawerExtraActions" style="display:none;margin-top:20px;padding-top:14px;border-top:1px solid var(--line);flex-direction:column;gap:10px;">
+        <div class="bar-group" style="justify-content:space-between;">
+          <div class="bar-group">
+            <button type="button" class="link sm" onclick="syncCurrentDrawer(true)">시뮬레이션</button>
+            <button type="button" class="link sm" onclick="viewCurrentDrawerLog()">로그 보기</button>
+          </div>
+          <div class="bar-group">
+            <button type="button" class="link sm danger" onclick="purgeCurrentDrawerVideos()">영상 전체 삭제</button>
+            <button type="button" class="link sm danger" onclick="deleteCurrentDrawer()">채널 삭제</button>
+          </div>
         </div>
-        <button type="button" class="link sm danger" onclick="deleteCurrentDrawer()">채널 삭제</button>
       </div>
     </form>
   </div>
@@ -1022,6 +1072,7 @@ let liveLines = [];
 let sse = null;
 let isRunning = false;
 let activeChannelIds = new Set();
+let checkedVideoKeys = new Set();
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -1210,9 +1261,12 @@ function renderCatalog() {
   }
 
   if (archiveMode === 'sheet') {
-    el.innerHTML = `<div class="sheet">${catalogItems.map(v => `
+    el.innerHTML = `<div class="sheet">${catalogItems.map(v => {
+      const checked = checkedVideoKeys.has(v.key);
+      return `
       <article class="sheet-card ${v.key === selectedVideoKey ? 'selected' : ''}" onclick="selectVideo('${encodeURIComponent(v.key)}')">
         <div class="thumb">
+          <input type="checkbox" class="sheet-check" ${checked ? 'checked' : ''} onclick="toggleVideoCheck(event, '${encodeURIComponent(v.key)}')">
           ${v.thumbnailRelPath ? `<img src="/api/thumb/${encodeURIComponent(v.key)}" loading="lazy" alt="">` : '<span>NO THUMB</span>'}
           ${v.durationSeconds > 0 ? `<span class="thumb-dur">${fmtDur(v.durationSeconds)}</span>` : ''}
         </div>
@@ -1220,13 +1274,17 @@ function renderCatalog() {
           <div class="v-title">${esc(v.title)}</div>
           <div class="v-sub">${esc(v.uploader || v.channelId)}${v.uploadDate ? ` · ${esc(v.uploadDate)}` : ''}</div>
         </div>
-      </article>
-    `).join('')}</div>`;
+      </article>`;
+    }).join('')}</div>`;
+    updateSelectionBar();
     return;
   }
 
-  el.innerHTML = catalogItems.map(v => `
+  el.innerHTML = catalogItems.map(v => {
+    const checked = checkedVideoKeys.has(v.key);
+    return `
     <div class="v-row ${v.key === selectedVideoKey ? 'selected' : ''}" onclick="selectVideo('${encodeURIComponent(v.key)}')">
+      <input type="checkbox" class="v-check" ${checked ? 'checked' : ''} onclick="toggleVideoCheck(event, '${encodeURIComponent(v.key)}')">
       <div class="thumb">
         ${v.thumbnailRelPath ? `<img src="/api/thumb/${encodeURIComponent(v.key)}" loading="lazy" alt="">` : '<span>NO THUMB</span>'}
         ${v.durationSeconds > 0 ? `<span class="thumb-dur">${fmtDur(v.durationSeconds)}</span>` : ''}
@@ -1239,8 +1297,83 @@ function renderCatalog() {
         <div>${esc(v.uploadDate || '-')}</div>
         <div>${v.mediaBytes > 0 ? fmtBytes(v.mediaBytes) : '-'}</div>
       </div>
-    </div>
-  `).join('');
+    </div>`;
+  }).join('');
+  updateSelectionBar();
+}
+
+function toggleVideoCheck(ev, encodedKey) {
+  ev.stopPropagation();
+  const key = decodeURIComponent(encodedKey);
+  if (checkedVideoKeys.has(key)) checkedVideoKeys.delete(key);
+  else checkedVideoKeys.add(key);
+  updateSelectionBar();
+}
+
+function toggleSelectAllPage() {
+  if (catalogItems.length === 0) return;
+  const allChecked = catalogItems.every(v => checkedVideoKeys.has(v.key));
+  if (allChecked) {
+    catalogItems.forEach(v => checkedVideoKeys.delete(v.key));
+  } else {
+    catalogItems.forEach(v => checkedVideoKeys.add(v.key));
+  }
+  renderCatalog();
+}
+
+function clearSelection() {
+  checkedVideoKeys.clear();
+  renderCatalog();
+}
+
+function updateSelectionBar() {
+  const bar = document.getElementById('selectBar');
+  const cnt = checkedVideoKeys.size;
+  bar.classList.toggle('show', cnt > 0);
+  document.getElementById('selectCount').textContent = `${cnt}편 선택됨`;
+  const allChecked = catalogItems.length > 0 && catalogItems.every(v => checkedVideoKeys.has(v.key));
+  document.getElementById('btnSelectAll').textContent = allChecked ? '선택 해제' : '전체 선택';
+}
+
+async function deleteSelectedVideos() {
+  const keys = [...checkedVideoKeys];
+  if (keys.length === 0) return;
+  const rmArchive = document.getElementById('chkRemoveArchiveTxt').checked;
+  if (!confirm(`선택한 ${keys.length}편의 영상 파일과 메타데이터를 디스크에서 삭제할까요?${rmArchive ? '\n(archive.txt 기록도 함께 삭제됩니다)' : ''}`)) return;
+  try {
+    const res = await api('/api/catalog/delete', {
+      method: 'POST',
+      body: JSON.stringify({ keys, removeFromArchive: rmArchive })
+    });
+    keys.forEach(k => checkedVideoKeys.delete(k));
+    if (selectedVideoKey && keys.includes(selectedVideoKey)) closeInspector();
+    toast(`${res.deleted}편 삭제 완료`);
+    await searchCatalog(currentPage);
+    await refreshChannels();
+    await refreshStatus();
+  } catch (e) {
+    toast('삭제 실패: ' + e.message);
+  }
+}
+
+async function deleteInspectorVideo() {
+  if (!selectedVideoKey) return;
+  const rmArchive = document.getElementById('chkRemoveArchiveTxt').checked;
+  if (!confirm('이 영상 파일과 메타데이터를 디스크에서 삭제할까요?')) return;
+  try {
+    await api('/api/catalog/delete', {
+      method: 'POST',
+      body: JSON.stringify({ keys: [selectedVideoKey], removeFromArchive: rmArchive })
+    });
+    checkedVideoKeys.delete(selectedVideoKey);
+    closeInspector();
+    toast('영상을 삭제했습니다.');
+    await searchCatalog(currentPage);
+    await refreshChannels();
+    await refreshStatus();
+  } catch (e) {
+    toast('삭제 실패: ' + e.message);
+  }
 }
 
 async function selectVideo(encodedKey) {
@@ -1527,6 +1660,24 @@ function viewCurrentDrawerLog() {
   switchView('logs', document.querySelector('[data-view="logs"]'));
   document.getElementById('logSource').value = id;
   loadLogSource();
+}
+
+async function purgeCurrentDrawerVideos() {
+  const id = document.getElementById('c_id').value;
+  const folder = document.getElementById('c_folderName').value || id;
+  if (!confirm(`채널 '${folder}'에 다운로드된 모든 영상·자막·메타데이터와 archive.txt를 디스크에서 완전히 삭제할까요?\n(채널 설정 자체는 유지됩니다)`)) return;
+  try {
+    const res = await api('/api/channels/' + encodeURIComponent(id) + '/videos', { method: 'DELETE' });
+    closeChannelDrawer();
+    checkedVideoKeys.clear();
+    closeInspector();
+    toast(`'${folder}' 영상 전체 삭제 완료 (${res.deleted}편)`);
+    await refreshChannels();
+    await searchCatalog(1);
+    await refreshStatus();
+  } catch (e) {
+    toast('삭제 실패: ' + e.message);
+  }
 }
 
 async function deleteCurrentDrawer() {

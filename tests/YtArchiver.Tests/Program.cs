@@ -205,7 +205,22 @@ static async Task TestCatalogSearchAndCommentsAsync(string tmpRoot)
 
     Assert(catalog.ResolveSafePath("../outside.txt") is null, "path traversal blocked");
     Assert(catalog.ResolveSafePath(item.MediaRelPath) is not null, "safe path resolved");
-    Console.WriteLine("[PASS] archive catalog indexing, search & comments");
+
+    // Delete single organized video + remove from archive.txt
+    var archiveTxt = Path.Combine(snap.ArchiveDir, "techch", "archive.txt");
+    File.WriteAllText(archiveTxt, "youtube abc12345678\nyoutube xyz98765432\n", Encoding.UTF8);
+    var delCount = catalog.DeleteVideos(["techch:xyz98765432"], removeFromArchiveTxt: true);
+    Assert(delCount == 1, "deleted 1 organized video");
+    Assert(!Directory.Exists(orgDir), "empty organized video folder pruned");
+    Assert(!File.ReadAllText(archiveTxt).Contains("xyz98765432"), "removed id from archive.txt");
+    Assert(File.ReadAllText(archiveTxt).Contains("abc12345678"), "kept other id in archive.txt");
+
+    // Purge remaining videos of channel
+    var purged = catalog.PurgeChannelVideos("techch");
+    Assert(purged == 1, "purged remaining channel video");
+    Assert(!Directory.Exists(Path.Combine(snap.ArchiveDir, "techch")), "channel archive dir removed");
+    Assert(catalog.Count == 0, "catalog empty after purge");
+    Console.WriteLine("[PASS] archive catalog indexing, search, comments & deletion");
 }
 
 static async Task TestMockSyncAndDiscordNotifierAsync(string tmpRoot)
