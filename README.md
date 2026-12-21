@@ -88,3 +88,11 @@ dotnet run --project src/YtArchiver -- schedule windows --interval daily
 # Windows PowerShell
 .\scripts\yt-archive.ps1 -Url "https://www.youtube.com/@handle" -NoComments -MaxRes 1080
 ```
+
+---
+
+## 라이선스
+
+이 프로젝트는 [MIT License](LICENSE)를 따릅니다.
+
+- 외부 실행 도구인 `yt-dlp` (The Unlicense)와 `ffmpeg` (LGPL/GPL)는 저장소에 포함되지 않으며, 사용자가 별도로 설치해 런타임에 호출합니다.
