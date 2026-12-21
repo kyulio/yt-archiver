@@ -48,7 +48,7 @@ static int UnknownCommand(string cmd)
     return 1;
 }
 
-static (string? ConfigPath, List<string> Rest) ExtractGlobalConfigFlag(string[] argv)
+static (string? ConfigPath, List<string> Remaining) ExtractGlobalConfigFlag(string[] argv)
 {
     string? cfg = null;
     var rest = new List<string>();
@@ -424,30 +424,35 @@ static async Task<int> RunServeAsync(string cfgPath, List<string> args)
         store.Save();
     }
 
-    var builder = WebApplication.CreateBuilder();
-    builder.Logging.ClearProviders();
-    builder.Logging.AddSimpleConsole(o =>
+    var discord = new DiscordNotifier();
+    var archiver = new ArchiverService(store, discord);
+    var catalog = new CatalogService(store);
+    var worker = new ArchiverBackgroundWorker(archiver, store, catalog);
+    var server = new WebServer(store, archiver, catalog, discord);
+
+    using var cts = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) =>
     {
-        o.SingleLine = true;
-        o.TimestampFormat = "HH:mm:ss ";
-    });
-    builder.Logging.SetMinimumLevel(LogLevel.Warning);
-    builder.WebHost.UseUrls($"http://{host}:{port}");
-
-    builder.Services.AddSingleton(store);
-    builder.Services.AddSingleton<DiscordNotifier>();
-    builder.Services.AddSingleton<ArchiverService>();
-    builder.Services.AddSingleton<CatalogService>();
-    builder.Services.AddHostedService<ArchiverBackgroundWorker>();
-
-    var app = builder.Build();
-    app.MapYtArchiverEndpoints();
+        e.Cancel = true;
+        archiver.RequestStop();
+        cts.Cancel();
+    };
 
     Console.WriteLine($"yt-archiver Web Dashboard running at http://{host}:{port}");
     Console.WriteLine($"Config file : {store.ConfigPath}");
     Console.WriteLine("Press Ctrl+C to stop.");
 
-    await app.RunAsync();
+    var workerTask = worker.RunAsync(cts.Token);
+    var serverTask = server.RunAsync(host, port, cts.Token);
+
+    try
+    {
+        await Task.WhenAll(workerTask, serverTask);
+    }
+    catch (OperationCanceledException)
+    {
+    }
+    Console.WriteLine("Shutting down yt-archiver web server.");
     return 0;
 }
 

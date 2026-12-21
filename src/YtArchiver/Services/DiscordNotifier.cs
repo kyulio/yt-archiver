@@ -126,7 +126,7 @@ public sealed class DiscordNotifier
     {
         try
         {
-            var json = JsonSerializer.Serialize(payload);
+            var json = JsonSerializer.Serialize(payload, ConfigStore.JsonOptions);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
             using var resp = await _http.PostAsync(webhookUrl, content, ct);
             if (resp.IsSuccessStatusCode)

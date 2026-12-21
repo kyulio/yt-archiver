@@ -4,7 +4,7 @@ using YtArchiver.Models;
 
 namespace YtArchiver.Services;
 
-public sealed class ArchiverBackgroundWorker : BackgroundService
+public sealed class ArchiverBackgroundWorker
 {
     private readonly ArchiverService _archiver;
     private readonly ConfigStore _configStore;
@@ -25,7 +25,7 @@ public sealed class ArchiverBackgroundWorker : BackgroundService
         };
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    public async Task RunAsync(CancellationToken stoppingToken)
     {
         // Initial catalog scan if empty
         if (_catalog.Count == 0)
