@@ -137,6 +137,7 @@ ARGS=(
   --ignore-errors
   --no-overwrites
   --continue
+  --no-write-playlist-metafiles
   --download-archive "${TARGET_DIR}/archive.txt"
   -P "$TARGET_DIR"
   -o "${TPL_DIR}/${TPL_FILE}"
@@ -148,9 +149,6 @@ if [[ "$ORGANIZE_SUBFOLDERS" -eq 1 ]]; then
     -o "thumbnail:${TPL_DIR}/thumbnails/${TPL_FILE}"
     -o "infojson:${TPL_DIR}/metadata/${TPL_FILE}"
     -o "description:${TPL_DIR}/metadata/${TPL_FILE}"
-    -o "pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s"
-    -o "pl_description:metadata/%(title).120B [%(id)s].%(ext)s"
-    -o "pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s"
   )
 fi
 

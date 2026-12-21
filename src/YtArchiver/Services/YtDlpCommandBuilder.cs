@@ -15,7 +15,7 @@ public static class YtDlpCommandBuilder
         bool dryRun = false)
     {
         var opt = ArchiveOptions.Resolve(cfg.Defaults, channel.Overrides, cliOverride);
-        var chDir = Path.Combine(cfg.ArchiveDir, channel.Id);
+        var chDir = Path.Combine(cfg.ArchiveDir, channel.GetFolderName());
         var archiveFile = Path.Combine(chDir, "archive.txt");
 
         var tpl = string.IsNullOrWhiteSpace(opt.OutputTemplate) ? DefaultTemplate : opt.OutputTemplate!;
@@ -25,6 +25,7 @@ public static class YtDlpCommandBuilder
             "--ignore-errors",
             "--no-overwrites",
             "--continue",
+            "--no-write-playlist-metafiles",
             "--download-archive", archiveFile,
             "-P", chDir,
             "-o", tpl
@@ -41,9 +42,6 @@ public static class YtDlpCommandBuilder
             args.Add("-o"); args.Add($"thumbnail:{SubPath("thumbnails")}");
             args.Add("-o"); args.Add($"infojson:{SubPath("metadata")}");
             args.Add("-o"); args.Add($"description:{SubPath("metadata")}");
-            args.Add("-o"); args.Add("pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s");
-            args.Add("-o"); args.Add("pl_description:metadata/%(title).120B [%(id)s].%(ext)s");
-            args.Add("-o"); args.Add("pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s");
         }
 
         if (!string.IsNullOrWhiteSpace(cfg.FfmpegBin) &&
@@ -222,8 +220,30 @@ public static class YtDlpCommandBuilder
         if (dryRun) args.Add("--simulate");
 
         args.Add("--");
-        args.Add(channel.Url);
+        args.Add(ResolveChannelTargetUrl(channel.Url, channel.ChannelTab));
         return args;
+    }
+
+    public static string ResolveChannelTargetUrl(string url, string? tab)
+    {
+        if (string.IsNullOrWhiteSpace(tab) || tab.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            return url;
+        }
+        var clean = url.TrimEnd('/');
+        var lower = clean.ToLowerInvariant();
+        if (lower.EndsWith("/videos") || lower.EndsWith("/streams") || lower.EndsWith("/shorts") || lower.Contains("playlist?list="))
+        {
+            return url;
+        }
+        var targetTab = tab.ToLowerInvariant() switch
+        {
+            "videos" => "videos",
+            "streams" => "streams",
+            "shorts" => "shorts",
+            _ => string.Empty
+        };
+        return string.IsNullOrEmpty(targetTab) ? url : $"{clean}/{targetTab}";
     }
 
     private static (string DirPart, string FilePart) SplitTemplateDirAndFile(string tpl)

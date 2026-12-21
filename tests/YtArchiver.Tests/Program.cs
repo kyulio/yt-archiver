@@ -40,6 +40,8 @@ static void TestValidation()
     Assert(ConfigStore.IsValidUrl("https://www.youtube.com/@demo"), "valid url");
     Assert(!ConfigStore.IsValidUrl("ftp://example.com"), "ftp rejected");
     Assert(ConfigStore.DeriveIdFromUrl("https://www.youtube.com/@Hello_World/videos") == "hello_world", "derive slug");
+    Assert(ConfigStore.ExtractHandleFromUrl("https://www.youtube.com/@%ED%85%8C%EC%8A%A4%ED%8A%B8") == "테스트", "decode Korean handle");
+    Assert(ConfigStore.BuildChannelFolderName("SampleCh", "https://www.youtube.com/@%ED%85%8C%EC%8A%A4%ED%8A%B8", "sample") == "SampleCh@테스트", "build Name@handle folder");
     Console.WriteLine("[PASS] validation & URL slug derivation");
 }
 
@@ -111,9 +113,15 @@ static void TestCommandBuilderToggles(string tmpRoot)
 
     var allSubsNoChat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { SubLangs = "all", LiveChat = false });
     Assert(allSubsNoChat.Contains("all,-live_chat"), "all subs without live chat excludes live_chat");
+    Assert(allOn.Contains("--no-write-playlist-metafiles"), "disables playlist avatar/metadata files");
+    Assert(!allOn.Any(a => a.StartsWith("pl_thumbnail:")), "no channel-level pl_thumbnail");
     Assert(allOn.Any(a => a.StartsWith("subtitle:") && a.Contains("/subtitles/")), "organized subtitle subfolder");
     Assert(allOn.Any(a => a.StartsWith("infojson:") && a.Contains("/metadata/")), "organized metadata subfolder");
     Assert(allOn.Any(a => a.StartsWith("thumbnail:") && a.Contains("/thumbnails/")), "organized thumbnail subfolder");
+
+    var videosOnlyCh = new ChannelConfig { Id = "vch", Name = "V", Url = "https://www.youtube.com/@test", ChannelTab = "videos" };
+    var videosArgs = YtDlpCommandBuilder.BuildArgs(cfg, videosOnlyCh);
+    Assert(videosArgs.Last() == "https://www.youtube.com/@test/videos", "channelTab=videos appends /videos");
 
     var flat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { OrganizeSubfolders = false });
     Assert(!flat.Any(a => a.StartsWith("subtitle:")), "flat layout disables per-type output paths");

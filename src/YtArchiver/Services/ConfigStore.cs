@@ -81,16 +81,25 @@ public sealed partial class ConfigStore
         }
         if (string.IsNullOrWhiteSpace(ch.Id))
         {
-            ch.Id = DeriveIdFromUrl(ch.Url);
+            ch.Id = DeriveIdFromUrl(ch.Url, ch.Name);
         }
         if (!IsValidChannelId(ch.Id))
         {
-            error = "Invalid channel ID (allowed: letters, digits, '_', '-', max 64 chars).";
+            error = "Invalid channel ID (cannot contain path separators or control characters, max 64 chars).";
             return false;
         }
         if (string.IsNullOrWhiteSpace(ch.Name))
         {
-            ch.Name = ch.Id;
+            var handle = ExtractHandleFromUrl(ch.Url);
+            ch.Name = !string.IsNullOrEmpty(handle) ? handle : ch.Id;
+        }
+        if (string.IsNullOrWhiteSpace(ch.FolderName))
+        {
+            ch.FolderName = BuildChannelFolderName(ch.Name, ch.Url, ch.Id);
+        }
+        else
+        {
+            ch.FolderName = SanitizeFolderName(ch.FolderName);
         }
 
         lock (_lock)
@@ -176,11 +185,18 @@ public sealed partial class ConfigStore
         File.Move(tmp, _config.ConfigPath, overwrite: true);
     }
 
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
-    private static partial Regex ChannelIdRegex();
+    private static readonly char[] ForbiddenPathChars = ['/', '\\', ':', '*', '?', '"', '<', '>', '|'];
 
     public static bool IsValidChannelId(string? id)
-        => !string.IsNullOrWhiteSpace(id) && ChannelIdRegex().IsMatch(id);
+    {
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 64) return false;
+        if (id is "." or ".." || id.Contains("..", StringComparison.Ordinal)) return false;
+        foreach (var c in id)
+        {
+            if (char.IsControl(c) || ForbiddenPathChars.Contains(c)) return false;
+        }
+        return true;
+    }
 
     public static bool IsValidUrl(string? url)
     {
@@ -189,21 +205,72 @@ public sealed partial class ConfigStore
         return uri.Scheme is "http" or "https";
     }
 
-    public static string DeriveIdFromUrl(string url)
+    public static string? ExtractHandleFromUrl(string url)
     {
         var atIdx = url.IndexOf("/@", StringComparison.Ordinal);
-        string raw;
-        if (atIdx >= 0)
+        if (atIdx < 0) return null;
+        var raw = url[(atIdx + 2)..];
+        var sep = raw.IndexOfAny(['/', '?', '#']);
+        if (sep >= 0) raw = raw[..sep];
+        try { raw = Uri.UnescapeDataString(raw); } catch { }
+        raw = raw.Trim();
+        return string.IsNullOrEmpty(raw) ? null : raw;
+    }
+
+    public static string SanitizeFolderName(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        var sb = new StringBuilder(input.Length);
+        foreach (var ch in input.Trim())
         {
-            raw = url[(atIdx + 2)..];
-            var slash = raw.IndexOfAny(['/', '?', '#']);
-            if (slash >= 0) raw = raw[..slash];
+            if (char.IsControl(ch)) continue;
+            if (ForbiddenPathChars.Contains(ch)) sb.Append('_');
+            else sb.Append(ch);
+            if (sb.Length >= 96) break;
+        }
+        var res = sb.ToString().Trim(' ', '.');
+        while (res.Contains("..", StringComparison.Ordinal))
+        {
+            res = res.Replace("..", "_", StringComparison.Ordinal);
+        }
+        return res;
+    }
+
+    public static string BuildChannelFolderName(string? name, string url, string fallbackId)
+    {
+        var cleanName = SanitizeFolderName(name ?? string.Empty);
+        var handle = ExtractHandleFromUrl(url);
+        var cleanHandle = handle is not null ? SanitizeFolderName(handle) : string.Empty;
+
+        if (!string.IsNullOrEmpty(cleanName) && !string.IsNullOrEmpty(cleanHandle))
+        {
+            // Avoid duplicating @handle if user already typed "Name@handle"
+            if (cleanName.Contains('@')) return cleanName;
+            return $"{cleanName}@{cleanHandle}";
+        }
+        if (!string.IsNullOrEmpty(cleanHandle)) return $"@{cleanHandle}";
+        if (!string.IsNullOrEmpty(cleanName)) return cleanName;
+        return SanitizeFolderName(fallbackId);
+    }
+
+    public static string DeriveIdFromUrl(string url, string? preferredName = null)
+    {
+        var handle = ExtractHandleFromUrl(url);
+        string raw;
+        if (!string.IsNullOrEmpty(handle))
+        {
+            raw = handle;
+        }
+        else if (!string.IsNullOrWhiteSpace(preferredName))
+        {
+            raw = preferredName;
         }
         else
         {
             var clean = url.Split('?', '#')[0].TrimEnd('/');
             var lastSlash = clean.LastIndexOf('/');
             raw = lastSlash >= 0 ? clean[(lastSlash + 1)..] : clean;
+            try { raw = Uri.UnescapeDataString(raw); } catch { }
         }
 
         var slug = Slugify(raw);
@@ -214,9 +281,9 @@ public sealed partial class ConfigStore
     {
         var sb = new StringBuilder();
         var prevDash = false;
-        foreach (var ch in input)
+        foreach (var ch in input.Trim())
         {
-            if (char.IsAsciiLetterOrDigit(ch))
+            if (char.IsLetterOrDigit(ch))
             {
                 sb.Append(char.ToLowerInvariant(ch));
                 prevDash = false;

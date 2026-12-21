@@ -44,8 +44,12 @@ public sealed class CatalogService
                 foreach (var chDir in Directory.EnumerateDirectories(archiveDir))
                 {
                     ct.ThrowIfCancellationRequested();
-                    var chId = Path.GetFileName(chDir);
-                    if (string.IsNullOrEmpty(chId) || chId.StartsWith('.')) continue;
+                    var dirName = Path.GetFileName(chDir);
+                    if (string.IsNullOrEmpty(dirName) || dirName.StartsWith('.')) continue;
+                    var matched = cfg.Channels.FirstOrDefault(c =>
+                        c.GetFolderName().Equals(dirName, StringComparison.Ordinal) ||
+                        c.Id.Equals(dirName, StringComparison.Ordinal));
+                    var chId = matched?.Id ?? dirName;
                     ScanChannelDir(archiveDir, chId, chDir, next, ct);
                 }
             }
@@ -66,7 +70,8 @@ public sealed class CatalogService
         {
             var cfg = _configStore.Snapshot();
             var archiveDir = cfg.ArchiveDir;
-            var chDir = Path.Combine(archiveDir, channelId);
+            var matched = cfg.Channels.FirstOrDefault(c => c.Id.Equals(channelId, StringComparison.Ordinal));
+            var chDir = Path.Combine(archiveDir, matched?.GetFolderName() ?? channelId);
             var scanned = new Dictionary<string, VideoEntry>(StringComparer.Ordinal);
 
             if (Directory.Exists(chDir))

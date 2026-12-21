@@ -230,8 +230,12 @@ public sealed class ChannelConfig
     public string Id { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Url { get; set; } = string.Empty;
+    public string? FolderName { get; set; }
+    public string ChannelTab { get; set; } = "all"; // all, videos, streams, shorts
     public bool Enabled { get; set; } = true;
     public ArchiveOptions Overrides { get; set; } = new();
+
+    public string GetFolderName() => string.IsNullOrWhiteSpace(FolderName) ? Id : FolderName!;
 }
 
 public sealed class DiscordConfig

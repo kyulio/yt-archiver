@@ -523,6 +523,8 @@ static bool ParseArchiveFlags(
             case "--id" when ch is not null && i + 1 < args.Count: ch.Id = args[++i]; break;
             case "--name" when ch is not null && i + 1 < args.Count: ch.Name = args[++i]; break;
             case "--url" when ch is not null && i + 1 < args.Count: ch.Url = args[++i]; break;
+            case "--folder" when ch is not null && i + 1 < args.Count: ch.FolderName = args[++i]; break;
+            case "--tab" when ch is not null && i + 1 < args.Count: ch.ChannelTab = args[++i]; break;
             case "--enable" when ch is not null: ch.Enabled = true; break;
             case "--disable" when ch is not null: ch.Enabled = false; break;
             case "--video": opts.DownloadVideo = true; opts.AudioOnly = false; break;

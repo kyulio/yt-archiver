@@ -898,15 +898,27 @@ details.fold[open] summary::after { content: "−"; }
       </div>
       <div class="two-col">
         <div class="field"><label for="c_name">표시 이름</label><input type="text" id="c_name" placeholder="선택 사항"></div>
-        <div class="field"><label for="c_id">채널 ID</label><input type="text" id="c_id" placeholder="자동 생성"></div>
+        <div class="field"><label for="c_folderName">저장 폴더명</label><input type="text" id="c_folderName" placeholder="자동 (채널명@핸들)"></div>
       </div>
-      <div class="field">
-        <label for="c_enabled">상태</label>
-        <select id="c_enabled">
-          <option value="true">활성 (전체 동기화 포함)</option>
-          <option value="false">일시정지</option>
-        </select>
+      <div class="two-col">
+        <div class="field">
+          <label for="c_channelTab">수집 탭</label>
+          <select id="c_channelTab">
+            <option value="all">전체 (영상 · 라이브 · 쇼츠)</option>
+            <option value="videos">일반 영상만 (/videos)</option>
+            <option value="streams">라이브만 (/streams)</option>
+            <option value="shorts">쇼츠만 (/shorts)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="c_enabled">상태</label>
+          <select id="c_enabled">
+            <option value="true">활성 (전체 동기화 포함)</option>
+            <option value="false">일시정지</option>
+          </select>
+        </div>
       </div>
+      <input type="hidden" id="c_id">
 
       <details class="fold" id="foldItems">
         <summary>수집 항목 개별 설정</summary>
@@ -1344,6 +1356,20 @@ async function refreshChannels() {
   }
 }
 
+function safeDecodeUrl(u) {
+  try { return decodeURI(u); } catch { return u; }
+}
+
+function openChannelVideos(channelId) {
+  const sel = document.getElementById('searchChannel');
+  if ([...sel.options].some(o => o.value === channelId)) {
+    sel.value = channelId;
+  }
+  document.getElementById('searchInput').value = '';
+  switchView('archive', document.querySelector('[data-view="archive"]'));
+  searchCatalog(1);
+}
+
 function renderChannelsTable() {
     const wrap = document.getElementById('channelsTableWrap');
     if (channelsCache.length === 0) {
@@ -1377,11 +1403,11 @@ function renderChannelsTable() {
             return `
               <tr>
                 <td>
-                  <div class="ch-title" onclick="openChannelDrawer('${esc(c.id)}')">${esc(c.name)}</div>
-                  <a class="ch-url" href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(c.url)}</a>
+                  <div class="ch-title" onclick="openChannelVideos('${esc(c.id)}')" title="클릭하여 다운로드된 영상 보기">${esc(c.folderName || c.name)}</div>
+                  <a class="ch-url" href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(safeDecodeUrl(c.url))}</a>
                 </td>
                 <td>${stateHtml}</td>
-                <td class="mono" style="text-align:right;">${c.videoCount.toLocaleString()}</td>
+                <td class="mono" style="text-align:right;cursor:pointer;" onclick="openChannelVideos('${esc(c.id)}')">${c.videoCount.toLocaleString()}</td>
                 <td class="mono" style="text-align:right;white-space:nowrap;">${esc(c.diskSizeHuman)}</td>
                 <td class="mono" style="font-size:12px;color:var(--ink-3);white-space:nowrap;">${syncTxt}</td>
                 <td style="text-align:right;white-space:nowrap;">
@@ -1404,14 +1430,15 @@ function openChannelDrawer(id) {
   document.getElementById('foldOpts').open = false;
 
   const idEl = document.getElementById('c_id');
-  idEl.disabled = isEdit;
 
   if (isEdit) {
     const ch = channelsCache.find(c => c.id === id);
     if (!ch) return;
     idEl.value = ch.id;
     document.getElementById('c_name').value = ch.name;
-    document.getElementById('c_url').value = ch.url;
+    document.getElementById('c_url').value = safeDecodeUrl(ch.url);
+    document.getElementById('c_folderName').value = ch.folderName || ch.id;
+    document.getElementById('c_channelTab').value = ch.channelTab || 'all';
     document.getElementById('c_enabled').value = ch.enabled ? 'true' : 'false';
     const o = ch.overrides || {};
     document.getElementById('c_mediaMode').value = mediaModeFromOpts(o, true);
@@ -1429,6 +1456,8 @@ function openChannelDrawer(id) {
   } else {
     document.getElementById('channelForm').reset();
     idEl.value = '';
+    document.getElementById('c_folderName').value = '';
+    document.getElementById('c_channelTab').value = 'all';
     document.getElementById('c_enabled').value = 'true';
     document.getElementById('c_mediaMode').value = 'inherit';
     TRI_FIELDS.forEach(([k]) => { document.getElementById('c_' + k).value = 'inherit'; });
@@ -1464,6 +1493,8 @@ async function saveChannel() {
     id: document.getElementById('c_id').value.trim(),
     name: document.getElementById('c_name').value.trim(),
     url: document.getElementById('c_url').value.trim(),
+    folderName: document.getElementById('c_folderName').value.trim(),
+    channelTab: document.getElementById('c_channelTab').value,
     enabled: document.getElementById('c_enabled').value === 'true',
     overrides
   };

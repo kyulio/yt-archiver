@@ -340,7 +340,7 @@ public sealed class ArchiverService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        var chDir = Path.Combine(cfg.ArchiveDir, ch.Id);
+        var chDir = Path.Combine(cfg.ArchiveDir, ch.GetFolderName());
         var archiveFile = Path.Combine(chDir, "archive.txt");
         var logFile = Path.Combine(cfg.LogDir, $"{ch.Id}.log");
 
@@ -378,7 +378,7 @@ public sealed class ArchiverService
         {
             LogCh($"=== Sync started ({ch.Url}){(dryRun ? " [DRY-RUN]" : "")} ===");
 
-            if (!dryRun && !CheckStorageQuota(cfg, ch.Id, resolved, out var quotaReason))
+            if (!dryRun && !CheckStorageQuota(cfg, ch, resolved, out var quotaReason))
             {
                 LogCh($"[quota] {quotaReason} — 동기화를 건너뜁니다.");
                 sw.Stop();
@@ -441,7 +441,7 @@ public sealed class ArchiverService
                 var hasQuota = !dryRun && (cfg.MaxArchiveSizeGb > 0 || cfg.MinFreeSpaceGb > 0 || (resolved.MaxChannelSizeGb ?? 0) > 0);
                 if (hasQuota)
                 {
-                    monitorTask = MonitorQuotaAsync(cfg, ch.Id, resolved, attemptCts, reason =>
+                    monitorTask = MonitorQuotaAsync(cfg, ch, resolved, attemptCts, reason =>
                     {
                         quotaExceeded = true;
                         LogCh($"[quota] {reason} — 동기화를 자동 중단합니다.");
@@ -629,9 +629,21 @@ public sealed class ArchiverService
         }
     }
 
+    public static ChannelStats GetChannelStats(AppConfig cfg, ChannelConfig ch)
+    {
+        var chDir = Path.Combine(cfg.ArchiveDir, ch.GetFolderName());
+        return GetChannelStatsByDir(chDir);
+    }
+
     public static ChannelStats GetChannelStats(AppConfig cfg, string channelId)
     {
-        var chDir = Path.Combine(cfg.ArchiveDir, channelId);
+        var found = cfg.Channels.FirstOrDefault(c => c.Id.Equals(channelId, StringComparison.Ordinal));
+        var chDir = Path.Combine(cfg.ArchiveDir, found?.GetFolderName() ?? channelId);
+        return GetChannelStatsByDir(chDir);
+    }
+
+    private static ChannelStats GetChannelStatsByDir(string chDir)
+    {
         var archiveFile = Path.Combine(chDir, "archive.txt");
         var metaFile = Path.Combine(chDir, ".last_sync");
 
@@ -676,7 +688,25 @@ public sealed class ArchiverService
 
     public static bool CheckStorageQuota(
         AppConfig cfg,
+        ChannelConfig ch,
+        ArchiveOptions resolved,
+        out string reason)
+        => CheckStorageQuota(cfg, ch.Id, ch.GetFolderName(), resolved, out reason);
+
+    public static bool CheckStorageQuota(
+        AppConfig cfg,
         string channelId,
+        ArchiveOptions resolved,
+        out string reason)
+    {
+        var found = cfg.Channels.FirstOrDefault(c => c.Id.Equals(channelId, StringComparison.Ordinal));
+        return CheckStorageQuota(cfg, channelId, found?.GetFolderName() ?? channelId, resolved, out reason);
+    }
+
+    private static bool CheckStorageQuota(
+        AppConfig cfg,
+        string channelId,
+        string folderName,
         ArchiveOptions resolved,
         out string reason)
     {
@@ -697,7 +727,7 @@ public sealed class ArchiverService
         var chLimitGb = resolved.MaxChannelSizeGb ?? 0;
         if (chLimitGb > 0)
         {
-            var chUsed = ComputeDirSize(Path.Combine(cfg.ArchiveDir, channelId));
+            var chUsed = ComputeDirSize(Path.Combine(cfg.ArchiveDir, folderName));
             var chMaxBytes = (long)(chLimitGb * BytesPerGb);
             if (chUsed >= chMaxBytes)
             {
@@ -722,7 +752,7 @@ public sealed class ArchiverService
 
     private static async Task MonitorQuotaAsync(
         AppConfig cfg,
-        string channelId,
+        ChannelConfig ch,
         ArchiveOptions resolved,
         CancellationTokenSource attemptCts,
         Action<string> onExceeded)
@@ -732,7 +762,7 @@ public sealed class ArchiverService
         {
             while (await timer.WaitForNextTickAsync(attemptCts.Token))
             {
-                if (!CheckStorageQuota(cfg, channelId, resolved, out var reason))
+                if (!CheckStorageQuota(cfg, ch, resolved, out var reason))
                 {
                     onExceeded(reason);
                     attemptCts.Cancel();

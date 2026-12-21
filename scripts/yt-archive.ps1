@@ -72,6 +72,7 @@ $tplFile = "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"
 $argsList = [System.Collections.Generic.List[string]]::new()
 $argsList.AddRange([string[]]@(
     "--newline", "--ignore-errors", "--no-overwrites", "--continue",
+    "--no-write-playlist-metafiles",
     "--download-archive", $archiveFile,
     "-P", $targetDir,
     "-o", "$tplDir/$tplFile"
@@ -82,10 +83,7 @@ if (-not $FlatFolder) {
         "-o", "subtitle:$tplDir/subtitles/$tplFile",
         "-o", "thumbnail:$tplDir/thumbnails/$tplFile",
         "-o", "infojson:$tplDir/metadata/$tplFile",
-        "-o", "description:$tplDir/metadata/$tplFile",
-        "-o", "pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s",
-        "-o", "pl_description:metadata/%(title).120B [%(id)s].%(ext)s",
-        "-o", "pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s"
+        "-o", "description:$tplDir/metadata/$tplFile"
     ))
 }
 

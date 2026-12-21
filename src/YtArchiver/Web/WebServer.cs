@@ -177,6 +177,10 @@ public sealed partial class WebServer
                     {
                         if (!string.IsNullOrWhiteSpace(incoming.Name)) ch.Name = incoming.Name.Trim();
                         if (!string.IsNullOrWhiteSpace(incoming.Url)) ch.Url = incoming.Url.Trim();
+                        if (!string.IsNullOrWhiteSpace(incoming.FolderName))
+                            ch.FolderName = ConfigStore.SanitizeFolderName(incoming.FolderName);
+                        if (!string.IsNullOrWhiteSpace(incoming.ChannelTab))
+                            ch.ChannelTab = incoming.ChannelTab.Trim().ToLowerInvariant();
                         ch.Enabled = incoming.Enabled;
                         if (incoming.Overrides is not null) ch.Overrides = incoming.Overrides;
                     }, out var err);
@@ -443,6 +447,9 @@ public sealed partial class WebServer
                 id = ch.Id,
                 name = ch.Name,
                 url = ch.Url,
+                folderName = ch.GetFolderName(),
+                handle = ConfigStore.ExtractHandleFromUrl(ch.Url) ?? "",
+                channelTab = string.IsNullOrWhiteSpace(ch.ChannelTab) ? "all" : ch.ChannelTab,
                 enabled = ch.Enabled,
                 overrides = ch.Overrides,
                 videoCount = st.VideoCount,
