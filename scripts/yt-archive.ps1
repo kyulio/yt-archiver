@@ -102,8 +102,10 @@ $wantChat = -not $NoLiveChat
 if ($wantSubs -or $wantChat) { $argsList.Add("--write-subs") }
 if ($wantAuto) { $argsList.Add("--write-auto-subs") }
 if ($wantSubs -or $wantAuto -or $wantChat) {
-    $langs = if ($wantSubs -or $wantAuto) { $SubLangs } else { "" }
-    if ($wantChat -and ($langs -notlike "*live_chat*")) {
+    $langs = if ($wantSubs -or $wantAuto) { $SubLangs.Trim() } else { "" }
+    if ($langs -ieq "all") {
+        $langs = if ($wantChat) { "all" } else { "all,-live_chat" }
+    } elseif ($wantChat -and ($langs -notlike "*live_chat*")) {
         $langs = if ($langs) { "$langs,live_chat" } else { "live_chat" }
     }
     $argsList.AddRange([string[]]@("--sub-langs", $langs))

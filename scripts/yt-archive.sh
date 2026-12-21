@@ -58,7 +58,7 @@ Options:
   --embed-thumbnail        Embed thumbnail into media
   --no-subs                Skip subtitles (and auto-subs)
   --no-auto-subs           Skip auto-generated subtitles
-  --sub-langs <langs>      Subtitle languages (default: ko,en)
+  --sub-langs <langs>      Subtitle languages (default: ko,en; use 'all' for all)
   --embed-subs             Embed subtitles into video
   --no-comments            Skip comments
   --no-live-chat           Skip live chat replay
@@ -166,7 +166,14 @@ EFFECTIVE_SUBS=""
 if [[ "$WRITE_SUBS" -eq 1 || "$WRITE_AUTO_SUBS" -eq 1 ]]; then
   EFFECTIVE_SUBS="$SUB_LANGS"
 fi
-if [[ "$LIVE_CHAT" -eq 1 ]]; then
+if [[ "${EFFECTIVE_SUBS,,}" == "all" ]]; then
+  ARGS+=(--write-subs)
+  if [[ "$LIVE_CHAT" -eq 1 ]]; then
+    EFFECTIVE_SUBS="all"
+  else
+    EFFECTIVE_SUBS="all,-live_chat"
+  fi
+elif [[ "$LIVE_CHAT" -eq 1 ]]; then
   ARGS+=(--write-subs)
   if [[ -n "$EFFECTIVE_SUBS" ]]; then
     [[ "$EFFECTIVE_SUBS" != *"live_chat"* ]] && EFFECTIVE_SUBS="${EFFECTIVE_SUBS},live_chat"

@@ -597,7 +597,7 @@ static void PrintUsage()
           --video / --no-video           --audio-only / --no-audio-only
           --max-res <height>             --merge-format <mkv|mp4|webm>
           --metadata / --no-metadata     --thumbnail / --no-thumbnail  --embed-thumbnail
-          --subs / --no-subs             --auto-subs / --no-auto-subs  --sub-langs <ko,en>  --embed-subs
+          --subs / --no-subs             --auto-subs / --no-auto-subs  --sub-langs <ko,en|all>  --embed-subs
           --comments / --no-comments     --live-chat / --no-live-chat
           --cookies-browser <browser>    --cookies-file <path>
           --limit-rate <rate>            --sleep <sec>  --max-sleep <sec>

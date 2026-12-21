@@ -103,6 +103,12 @@ static void TestCommandBuilderToggles(string tmpRoot)
     Assert(filtered.Contains("bestvideo[height<=720]+bestaudio/best[height<=720]/best"), "max res applied");
     Assert(filtered.Contains("--cookies-from-browser") && filtered.Contains("chrome"), "browser cookies");
     Assert(filtered.Contains("--simulate"), "dry run");
+
+    var allSubsWithChat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { SubLangs = "all", LiveChat = true });
+    Assert(allSubsWithChat.Contains("all") && !allSubsWithChat.Contains("all,live_chat"), "all subs includes live chat");
+
+    var allSubsNoChat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { SubLangs = "all", LiveChat = false });
+    Assert(allSubsNoChat.Contains("all,-live_chat"), "all subs without live chat excludes live_chat");
     Console.WriteLine("[PASS] yt-dlp command builder & toggles");
 }
 

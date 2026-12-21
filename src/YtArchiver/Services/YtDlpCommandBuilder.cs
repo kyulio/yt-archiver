@@ -96,10 +96,14 @@ public static class YtDlpCommandBuilder
         if (wantSubs || wantAutoSubs || wantLiveChat)
         {
             var langs = (wantSubs || wantAutoSubs)
-                ? (string.IsNullOrWhiteSpace(opt.SubLangs) ? "ko,en" : opt.SubLangs!)
+                ? (string.IsNullOrWhiteSpace(opt.SubLangs) ? "ko,en" : opt.SubLangs!.Trim())
                 : string.Empty;
 
-            if (wantLiveChat && !langs.Contains("live_chat", StringComparison.OrdinalIgnoreCase))
+            if (langs.Equals("all", StringComparison.OrdinalIgnoreCase))
+            {
+                langs = wantLiveChat ? "all" : "all,-live_chat";
+            }
+            else if (wantLiveChat && !langs.Contains("live_chat", StringComparison.OrdinalIgnoreCase))
             {
                 langs = string.IsNullOrEmpty(langs) ? "live_chat" : $"{langs},live_chat";
             }
