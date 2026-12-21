@@ -93,6 +93,8 @@ dotnet run --project src/YtArchiver -- schedule windows --interval daily
 
 ## 라이선스
 
-이 프로젝트는 [MIT License](LICENSE)를 따릅니다.
+이 프로젝트는 [GNU Affero General Public License v3.0 (AGPL-3.0-or-later)](LICENSE)를 따릅니다.  
+Copyright (C) 2026 kyulio
 
+- 수정본을 배포하거나 네트워크(웹 서버)로 서비스할 경우 수정된 소스 코드를 AGPLv3로 공개해야 합니다.
 - 외부 실행 도구인 `yt-dlp` (The Unlicense)와 `ffmpeg` (LGPL/GPL)는 저장소에 포함되지 않으며, 사용자가 별도로 설치해 런타임에 호출합니다.
