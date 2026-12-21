@@ -3,281 +3,916 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>yt-archiver 대시보드</title>
+<title>yt-archiver</title>
 <style>
 :root {
-  --bg: #0d1117;
-  --surface: #161b22;
-  --surface2: #1f2630;
-  --border: #30363d;
-  --text: #e6edf3;
-  --muted: #8b949e;
-  --accent: #58a6ff;
-  --accent-hover: #79b8ff;
-  --green: #3fb950;
-  --red: #f85149;
-  --yellow: #d29922;
-  --purple: #a371f7;
-  --radius: 10px;
+  /* 1 Anchor palette (warm archival paper & charcoal ink) + 1 Accent (vermilion) */
+  --paper: #f5f3ee;
+  --paper-alt: #ece9e2;
+  --paper-hover: #e4e0d7;
+  --ink: #181715;
+  --ink-2: #524f49;
+  --ink-3: #7d7970;
+  --line: #d6d1c7;
+  --line-strong: #b8b2a6;
+  --accent: #c2410c;
+  --accent-soft: rgba(194, 65, 12, 0.09);
+  --terminal: #171614;
+  --terminal-ink: #e8e5de;
+
+  --font-display: "Iowan Old Style", "Palatino Linotype", "Noto Serif KR", "Batang", Georgia, serif;
+  --font-body: "Pretendard", "SUIT", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.5;
+
+html, body {
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+a:hover { color: var(--accent); text-decoration-color: var(--accent); }
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+button {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  padding: 7px 14px;
+  border-radius: 3px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) {
+  background: var(--paper-hover);
+  border-color: var(--ink);
+}
+button.primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+button.primary:hover:not(:disabled) {
+  background: #2e2c28;
+  border-color: #2e2c28;
+}
+button.accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #faf8f5;
+}
+button.accent:hover:not(:disabled) {
+  background: #9f3409;
+  border-color: #9f3409;
+}
+button.ghost {
+  border-color: transparent;
+  padding: 5px 8px;
+  color: var(--ink-2);
+}
+button.ghost:hover:not(:disabled) {
+  background: var(--paper-hover);
+  color: var(--ink);
+  border-color: transparent;
+}
+button.danger-text {
+  border-color: transparent;
+  padding: 5px 8px;
+  color: var(--accent);
+}
+button.danger-text:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+button.sm { padding: 4px 10px; font-size: 13px; }
+button:disabled { opacity: 0.38; cursor: not-allowed; }
+
+input[type="text"], input[type="number"], input[type="url"], input[type="search"], select, textarea {
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  padding: 8px 10px;
+  width: 100%;
+  min-height: 36px;
+}
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Asymmetric Shell: 248px archival rail + fluid workspace */
+.shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100vh;
 }
-header {
-  background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  padding: 14px 24px;
+
+.rail {
+  background: var(--paper-alt);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 28px 20px 20px;
+}
+
+.brand-block {
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.brand-title {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.brand-env {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.nav {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-item {
+  width: 100%;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  padding: 9px 10px;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-align: left;
+}
+.nav-item:hover {
+  background: var(--paper-hover);
+  color: var(--ink);
+}
+.nav-item.active {
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+.nav-item-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: transparent;
+  flex-shrink: 0;
+}
+.nav-item.active .nav-dot {
+  background: var(--accent);
+}
+.nav-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.rail-footer {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.job-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  flex-shrink: 0;
+}
+.status-dot.active { background: var(--accent); }
+.status-dot.ok { background: var(--ink); }
+.status-dot.hollow { background: transparent; border: 1.5px solid var(--ink-3); }
+
+.rail-metrics {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+  padding-top: 2px;
+}
+.rail-metric-k { color: var(--ink-3); display: block; font-size: 11px; }
+.rail-metric-v { font-family: var(--font-mono); font-weight: 500; color: var(--ink); }
+
+.rail-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rail-actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+/* Main Workspace */
+.main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.view {
+  display: none;
+  flex: 1;
+  min-height: 100vh;
+}
+.view.active {
+  display: flex;
+  flex-direction: column;
+}
+
+.view-header {
+  padding: 28px 36px 18px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.view-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.view-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+/* ===== Archive View: Asymmetric Master + Sticky Detail Inspector ===== */
+.archive-toolbar {
+  padding: 14px 36px;
+  border-bottom: 1px solid var(--line);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 10px;
+  background: var(--paper);
+}
+.archive-toolbar .search-field {
+  flex: 1 1 280px;
+  border: none;
+  border-bottom: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 6px 2px;
+  background: transparent;
+  font-size: 15px;
+}
+.archive-toolbar .search-field:focus {
+  border-bottom-color: var(--ink);
+}
+.archive-toolbar select {
+  width: auto;
+  min-width: 142px;
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.segmented button {
+  border: none;
+  border-right: 1px solid var(--line-strong);
+  border-radius: 0;
+  padding: 5px 11px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.segmented button:last-child { border-right: none; }
+.segmented button.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.archive-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  min-height: 0;
+}
+.archive-split.no-inspector {
+  grid-template-columns: minmax(0, 1fr);
+}
+.archive-split.theater {
+  grid-template-columns: 320px minmax(0, 1fr);
+}
+
+.archive-list-pane {
+  padding: 0 36px 40px;
+  min-width: 0;
+}
+.archive-meta-strip {
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line);
+  display: flex;
   justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+}
+
+/* Index Ledger View (default) */
+.ledger-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.ledger-row:hover { background: var(--paper-alt); }
+.ledger-row.selected { background: var(--accent-soft); }
+
+.thumb-box {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--terminal);
+  overflow: hidden;
+  border-radius: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8f8b82;
+  font-size: 11px;
+}
+.thumb-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.thumb-time {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: rgba(24, 23, 21, 0.86);
+  color: #f5f3ee;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 1px 5px;
+  border-radius: 2px;
+}
+
+.ledger-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ledger-row.selected .ledger-title { color: var(--accent); }
+.ledger-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--ink-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.ledger-right {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+/* Contact-Sheet View (Asymmetric editorial sheet, no white card boxes) */
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 24px 20px;
+  padding-top: 20px;
+}
+.sheet-item {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sheet-item:first-child {
+  grid-column: span 2;
+}
+.sheet-item:hover .ledger-title { color: var(--accent); }
+.sheet-item.selected .thumb-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 18px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+/* Inspector / Player Pane */
+.inspector {
+  border-left: 1px solid var(--line);
+  background: var(--paper-alt);
+  padding: 22px 24px 36px;
   position: sticky;
   top: 0;
-  z-index: 40;
+  max-height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-.brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.brand h1 { font-size: 1.2rem; font-weight: 700; letter-spacing: -0.02em; }
-.badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
-  background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+.inspector.hidden { display: none; }
+.inspector-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
 }
-.badge.ok { color: var(--green); border-color: rgba(63,185,80,0.4); background: rgba(63,185,80,0.1); }
-.badge.warn { color: var(--yellow); border-color: rgba(210,153,34,0.4); background: rgba(210,153,34,0.1); }
-.badge.err { color: var(--red); border-color: rgba(248,81,73,0.4); background: rgba(248,81,73,0.1); }
-.badge.running { color: var(--accent); border-color: rgba(88,166,255,0.5); background: rgba(88,166,255,0.12); }
-.badge.discord { color: #8b9dff; border-color: rgba(88,101,242,0.5); background: rgba(88,101,242,0.14); }
-.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.inspector-kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.inspector-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+.player-stage {
+  background: var(--terminal);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.player-stage video, .player-stage audio {
+  width: 100%;
+  display: block;
+  max-height: 460px;
+  background: #000;
+}
+.spec-dl {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 5px 12px;
+  font-size: 13px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.spec-dl dt { color: var(--ink-3); }
+.spec-dl dd { color: var(--ink); word-break: break-word; }
 
-button {
-  background: var(--surface2); color: var(--text); border: 1px solid var(--border);
-  padding: 7px 14px; border-radius: 7px; font-size: 0.86rem; font-weight: 500;
-  cursor: pointer; transition: 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+.sub-tabs {
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--line);
 }
-button:hover { border-color: var(--accent); color: var(--accent-hover); }
-button.primary { background: #1f6feb; border-color: #388bfd; color: #fff; }
-button.primary:hover { background: #388bfd; color: #fff; }
-button.discord { background: #5865f2; border-color: #6d78ff; color: #fff; }
-button.discord:hover { background: #4752c4; color: #fff; }
-button.danger { background: rgba(248,81,73,0.14); border-color: rgba(248,81,73,0.5); color: var(--red); }
-button.danger:hover { background: var(--red); color: #fff; }
-button.sm { padding: 4px 10px; font-size: 0.8rem; }
-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.sub-tab {
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.sub-tab.active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+.sub-tab:hover { background: transparent; color: var(--ink); }
 
-.container { max-width: 1280px; margin: 0 auto; padding: 20px 24px 56px; }
-.stats-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-  gap: 12px; margin-bottom: 18px;
+.desc-text {
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.6;
 }
-.stat-card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 14px 16px;
+.tag-line {
+  margin-top: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.7;
 }
-.stat-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.stat-val { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
-.stat-sub { font-size: 0.78rem; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comment-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.comment-row:last-child { border-bottom: none; }
+.comment-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.comment-author { font-weight: 600; color: var(--ink); }
 
-.tabs {
-  display: flex; gap: 6px; border-bottom: 1px solid var(--border); margin-bottom: 20px; overflow-x: auto;
+/* ===== Channels View: Asymmetric Ledger + Side Editor ===== */
+.channels-split {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
 }
-.tab {
-  padding: 10px 16px; cursor: pointer; font-weight: 600; font-size: 0.91rem; white-space: nowrap;
-  color: var(--muted); border-bottom: 2px solid transparent; transition: 0.15s;
+.channels-ledger {
+  padding: 16px 36px 40px;
+  min-width: 0;
 }
-.tab:hover { color: var(--text); }
-.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.panel { display: none; }
-.panel.active { display: block; }
+table.ledger {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+table.ledger th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line-strong);
+}
+table.ledger td {
+  padding: 13px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+table.ledger tr:hover td { background: var(--paper-alt); }
+.ch-name { font-weight: 600; color: var(--ink); }
+.ch-url {
+  font-size: 12px;
+  color: var(--ink-3);
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  margin-top: 2px;
+}
+.row-ops { display: flex; flex-wrap: wrap; gap: 4px; }
 
-.card {
-  background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 18px; margin-bottom: 16px;
+.side-editor {
+  border-left: 1px solid var(--line);
+  background: var(--paper-alt);
+  padding: 24px 24px 40px;
+  overflow-y: auto;
 }
-.card-header {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 14px; gap: 10px; flex-wrap: wrap;
+.side-editor h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  margin-bottom: 4px;
 }
-.card-title { font-size: 1.04rem; font-weight: 600; }
-
-/* Archive Browser Grid */
-.search-bar {
-  display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; align-items: center;
-}
-.search-bar input[type="search"] {
-  flex: 1 1 280px; background: var(--bg); color: var(--text);
-  border: 1px solid var(--border); border-radius: 7px; padding: 9px 12px; font-size: 0.92rem;
-}
-.search-bar select { width: auto; min-width: 150px; }
-.video-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 14px;
-}
-.video-card {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
-  overflow: hidden; cursor: pointer; transition: transform 0.14s, border-color 0.14s;
-  display: flex; flex-direction: column;
-}
-.video-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-.thumb-wrap {
-  position: relative; aspect-ratio: 16 / 9; background: #090c10; overflow: hidden;
-  display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.82rem;
-}
-.thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.thumb-dur {
-  position: absolute; right: 6px; bottom: 6px; background: rgba(0,0,0,0.82);
-  color: #fff; font-size: 0.72rem; font-weight: 600; padding: 2px 6px; border-radius: 4px;
-}
-.thumb-ext {
-  position: absolute; left: 6px; top: 6px; background: rgba(13,17,23,0.84);
-  color: var(--accent); font-size: 0.7rem; font-weight: 700; padding: 2px 6px;
-  border-radius: 4px; text-transform: uppercase; border: 1px solid rgba(88,166,255,0.35);
-}
-.video-body { padding: 11px 12px; flex: 1; display: flex; flex-direction: column; gap: 5px; }
-.video-title {
-  font-size: 0.9rem; font-weight: 600; line-height: 1.35;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-}
-.video-meta { font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; }
-.pagination { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 18px; }
-
-/* Tables & Forms */
-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; font-weight: 600; }
-tr:last-child td { border-bottom: none; }
-.url-cell { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 0.82rem; }
-.url-cell a { color: var(--accent); text-decoration: none; }
-.url-cell a:hover { text-decoration: underline; }
-.row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-
-.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-.field { display: flex; flex-direction: column; gap: 5px; }
-.field label { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
-input[type="text"], input[type="number"], input[type="url"], input[type="password"], select, textarea {
-  background: var(--bg); color: var(--text); border: 1px solid var(--border);
-  border-radius: 6px; padding: 8px 10px; font-size: 0.88rem; width: 100%;
-}
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
-.check-item {
-  display: flex; align-items: center; gap: 8px; background: var(--bg);
-  border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 0.86rem;
-}
-.check-item input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
-
-.log-box {
-  background: #090c10; border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.8rem; line-height: 1.5; height: 480px; overflow-y: auto;
-  white-space: pre-wrap; word-break: break-all; color: #c9d1d9;
-}
-pre.code-block {
-  background: #090c10; border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 0.82rem; overflow-x: auto; color: #c9d1d9; margin-top: 8px; white-space: pre-wrap;
+.side-editor-sub {
+  font-size: 13px;
+  color: var(--ink-3);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 16px;
 }
 
-.modal-backdrop {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.74);
-  display: none; align-items: center; justify-content: center; padding: 16px; z-index: 100;
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
 }
-.modal-backdrop.open { display: flex; }
-.modal {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
-  width: 100%; max-width: 820px; max-height: 92vh; overflow-y: auto; padding: 20px;
+.field label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
 }
-.modal.wide { max-width: 960px; }
-.section-sep {
-  font-size: 0.84rem; font-weight: 600; color: var(--accent);
-  margin: 16px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+.field-hint {
+  font-size: 12px;
+  color: var(--ink-3);
 }
-.player-wrap video, .player-wrap audio {
-  width: 100%; max-height: 520px; background: #000; border-radius: 8px; outline: none;
+
+.tri-list {
+  border-top: 1px solid var(--line);
+  margin: 14px 0 18px;
 }
-.desc-box {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
-  padding: 12px; font-size: 0.84rem; white-space: pre-wrap; max-height: 200px; overflow-y: auto;
-  color: #c9d1d9; margin-top: 10px;
+.tri-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
 }
-.comment-item {
-  border-bottom: 1px solid var(--border); padding: 9px 0; font-size: 0.85rem;
+.tri-row .segmented button { padding: 3px 8px; font-size: 12px; }
+
+/* ===== Logs View ===== */
+.logs-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 36px 32px;
+  gap: 12px;
 }
-.comment-item:last-child { border-bottom: none; }
-.comment-author { font-weight: 600; color: var(--accent); margin-right: 8px; }
-.comment-meta { font-size: 0.76rem; color: var(--muted); }
-.tags-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tag-pill {
-  font-size: 0.74rem; padding: 2px 8px; border-radius: 999px;
-  background: var(--surface2); border: 1px solid var(--border); color: var(--muted);
+.logs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.terminal-pane {
+  flex: 1;
+  min-height: 460px;
+  max-height: calc(100vh - 210px);
+  background: var(--terminal);
+  color: var(--terminal-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.58;
+  padding: 18px 20px;
+  border-radius: 3px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ===== Settings View: Editorial 2-Column Spec Rows (No boxed cards) ===== */
+.settings-body {
+  padding: 8px 36px 60px;
+  max-width: 1040px;
+}
+.spec-section {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 28px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--line);
+}
+.spec-section:last-child { border-bottom: none; }
+.spec-aside h3 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.spec-aside p {
+  font-size: 13px;
+  color: var(--ink-2);
+  line-height: 1.55;
+}
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.toggle-list {
+  border-top: 1px solid var(--line);
+}
+.toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  cursor: pointer;
+}
+.toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ===== Schedule View ===== */
+.schedule-split {
+  padding: 28px 36px 48px;
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.code-view {
+  background: var(--terminal);
+  color: var(--terminal-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 20px 22px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+  overflow-x: auto;
+  min-height: 280px;
+}
+
+.empty-note {
+  padding: 48px 12px;
+  color: var(--ink-3);
+  font-size: 14px;
 }
 
 .toast {
-  position: fixed; right: 20px; bottom: 20px; background: var(--surface2);
-  border: 1px solid var(--accent); color: var(--text); padding: 10px 16px;
-  border-radius: 8px; font-size: 0.88rem; display: none; z-index: 200;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 16px;
+  border-radius: 3px;
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+  z-index: 200;
 }
-.toast.show { display: block; }
-.empty { text-align: center; padding: 40px 16px; color: var(--muted); }
+.toast.show { opacity: 1; }
+
+@media (max-width: 1060px) {
+  .shell { grid-template-columns: 1fr; }
+  .rail {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .archive-split, .archive-split.theater, .channels-split, .schedule-split, .spec-section {
+    grid-template-columns: 1fr;
+  }
+  .inspector, .side-editor {
+    position: static;
+    max-height: none;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .sheet-item:first-child { grid-column: auto; }
+}
+@media (max-width: 640px) {
+  .view-header, .archive-toolbar, .archive-list-pane, .channels-ledger, .logs-wrap, .settings-body, .schedule-split {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .two-col { grid-template-columns: 1fr; }
+  .ledger-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .ledger-right { display: none; }
+}
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <h1>yt-archiver</h1>
-    <span class="badge">.NET 10 크로스플랫폼</span>
-    <span id="jobBadge" class="badge">대기 중</span>
-    <span id="discordBadge" class="badge" style="display:none;">Discord ON</span>
-  </div>
-  <div class="actions">
-    <button class="primary" id="btnSyncAll" onclick="syncAll(false)">전체 동기화</button>
-    <button id="btnDryAll" onclick="syncAll(true)">시뮬레이션</button>
-    <button class="danger" id="btnStop" onclick="stopJob()" disabled>작업 중지</button>
-  </div>
-</header>
+<div class="shell">
+  <!-- Left Archival Rail -->
+  <aside class="rail">
+    <div>
+      <div class="brand-block">
+        <div class="brand-title">yt-archiver</div>
+        <div class="brand-env" id="railEnv">환경 점검 중...</div>
+      </div>
 
-<div class="container">
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-label">등록된 채널</div>
-      <div class="stat-val" id="statChannels">-</div>
-      <div class="stat-sub" id="statEnabled">-</div>
+      <nav class="nav" aria-label="주 메뉴">
+        <button class="nav-item active" data-view="archive" onclick="switchView('archive', this)">
+          <span class="nav-item-label"><span class="nav-dot"></span>아카이브</span>
+          <span class="nav-count" id="navArchiveCount">0</span>
+        </button>
+        <button class="nav-item" data-view="channels" onclick="switchView('channels', this)">
+          <span class="nav-item-label"><span class="nav-dot"></span>채널</span>
+          <span class="nav-count" id="navChannelCount">0</span>
+        </button>
+        <button class="nav-item" data-view="logs" onclick="switchView('logs', this)">
+          <span class="nav-item-label"><span class="nav-dot"></span>실행 로그</span>
+          <span class="nav-count" id="navLogState">SSE</span>
+        </button>
+        <button class="nav-item" data-view="settings" onclick="switchView('settings', this)">
+          <span class="nav-item-label"><span class="nav-dot"></span>설정 · 알림</span>
+          <span class="nav-count" id="navDiscordState"></span>
+        </button>
+        <button class="nav-item" data-view="schedule" onclick="switchView('schedule', this)">
+          <span class="nav-item-label"><span class="nav-dot"></span>예약 실행</span>
+          <span class="nav-count" id="navSchedState"></span>
+        </button>
+      </nav>
     </div>
-    <div class="stat-card">
-      <div class="stat-label">아카이브 영상</div>
-      <div class="stat-val" id="statVideos">-</div>
-      <div class="stat-sub" id="statIndexed">-</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">저장 용량 / 여유 공간</div>
-      <div class="stat-val" id="statDiskUsed">-</div>
-      <div class="stat-sub" id="statDiskFree">-</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label">도구 상태</div>
-      <div class="stat-val" id="statYtDlp" style="font-size:0.96rem;">확인 중...</div>
-      <div class="stat-sub" id="statFfmpeg">-</div>
-    </div>
-  </div>
 
-  <div class="tabs">
-    <div class="tab active" onclick="switchTab('archive', this)">아카이브 검색 · 재생</div>
-    <div class="tab" onclick="switchTab('channels', this)">채널 관리</div>
-    <div class="tab" onclick="switchTab('logs', this)">실시간 로그</div>
-    <div class="tab" onclick="switchTab('settings', this)">전역 설정 · Discord</div>
-    <div class="tab" onclick="switchTab('schedule', this)">자동 실행 스케줄</div>
-  </div>
+    <div class="rail-footer">
+      <div class="job-line">
+        <span class="status-dot" id="jobDot"></span>
+        <span id="jobText">대기 중</span>
+      </div>
 
-  <!-- Archive Search & Browser Tab -->
-  <div id="tab-archive" class="panel active">
-    <div class="card">
-      <div class="search-bar">
-        <input type="search" id="searchInput" placeholder="제목, 채널, 태그, 설명, 영상 ID로 검색..." oninput="debouncedSearch()">
+      <div class="rail-metrics">
+        <div>
+          <span class="rail-metric-k">보관 영상</span>
+          <span class="rail-metric-v" id="railVideos">-</span>
+        </div>
+        <div>
+          <span class="rail-metric-k">사용 용량</span>
+          <span class="rail-metric-v" id="railUsed">-</span>
+        </div>
+        <div>
+          <span class="rail-metric-k">여유 공간</span>
+          <span class="rail-metric-v" id="railFree">-</span>
+        </div>
+        <div>
+          <span class="rail-metric-k">활성 채널</span>
+          <span class="rail-metric-v" id="railEnabled">-</span>
+        </div>
+      </div>
+
+      <div class="rail-actions">
+        <button class="primary" id="btnSyncAll" onclick="syncAll(false)">전체 동기화</button>
+        <div class="rail-actions-row">
+          <button id="btnDryAll" onclick="syncAll(true)">시뮬레이션</button>
+          <button class="accent" id="btnStop" onclick="stopJob()" disabled>중지</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <!-- 1. Archive Browser & Player -->
+    <section id="view-archive" class="view active">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">아카이브</h1>
+          <p class="view-sub" id="archiveSub">보관된 영상과 메타데이터를 검색하고 바로 재생합니다.</p>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <div class="segmented" role="group" aria-label="보기 전환">
+            <button id="modeLedger" class="active" onclick="setArchiveMode('ledger')">목록</button>
+            <button id="modeSheet" onclick="setArchiveMode('sheet')">연락판</button>
+          </div>
+          <button onclick="reindexCatalog()">재색인</button>
+        </div>
+      </div>
+
+      <div class="archive-toolbar">
+        <input class="search-field" type="search" id="searchInput" placeholder="제목, 채널, 태그, 설명, 영상 ID 검색..." oninput="debouncedSearch()">
         <select id="searchChannel" onchange="searchCatalog(1)">
           <option value="">전체 채널</option>
         </select>
@@ -285,240 +920,325 @@ pre.code-block {
           <option value="date_desc">최신 업로드순</option>
           <option value="date_asc">오래된순</option>
           <option value="views_desc">조회수순</option>
-          <option value="size_desc">파일 크기순</option>
-          <option value="duration_desc">영상 길이순</option>
+          <option value="size_desc">용량순</option>
+          <option value="duration_desc">길이순</option>
           <option value="title">제목순</option>
         </select>
-        <button onclick="reindexCatalog()">인덱스 새로고침</button>
       </div>
-      <div id="catalogSummary" style="font-size:0.82rem;color:var(--muted);margin-bottom:12px;"></div>
-      <div id="videoGrid" class="video-grid"></div>
-      <div id="catalogPager" class="pagination"></div>
-    </div>
-  </div>
 
-  <!-- Channels Tab -->
-  <div id="tab-channels" class="panel">
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">아카이브 채널 목록</div>
-        <button class="primary" onclick="openChannelModal(null)">+ 채널 추가</button>
+      <div class="archive-split no-inspector" id="archiveSplit">
+        <div class="archive-list-pane">
+          <div class="archive-meta-strip">
+            <span id="catalogSummary">불러오는 중...</span>
+            <span class="mono" id="catalogPageInfo"></span>
+          </div>
+          <div id="catalogContainer"></div>
+          <div class="pager" id="catalogPager"></div>
+        </div>
+
+        <aside class="inspector hidden" id="videoInspector">
+          <div class="inspector-top">
+            <span class="inspector-kicker" id="inspKicker"></span>
+            <div style="display:flex;gap:4px;">
+              <button class="ghost sm" id="btnTheater" onclick="toggleTheater()">넓게 보기</button>
+              <button class="ghost sm" onclick="closeInspector()">닫기</button>
+            </div>
+          </div>
+          <h2 class="inspector-title" id="inspTitle"></h2>
+          <div class="player-stage" id="inspPlayer"></div>
+          <dl class="spec-dl" id="inspSpecs"></dl>
+          <div class="sub-tabs">
+            <button class="sub-tab active" id="tabDescBtn" onclick="switchInspectorTab('desc')">설명 · 태그</button>
+            <button class="sub-tab" id="tabCommBtn" onclick="switchInspectorTab('comments')">댓글</button>
+          </div>
+          <div id="inspDescPane">
+            <div class="desc-text" id="inspDesc"></div>
+            <div class="tag-line" id="inspTags"></div>
+          </div>
+          <div id="inspCommPane" style="display:none;"></div>
+        </aside>
       </div>
-      <div id="channelsTableWrap"></div>
-    </div>
-  </div>
+    </section>
 
-  <!-- Logs Tab -->
-  <div id="tab-logs" class="panel">
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">실시간 작업 로그</div>
-        <div class="actions">
-          <select id="logSource" onchange="loadLogSource()" style="width:auto;">
+    <!-- 2. Channels Management -->
+    <section id="view-channels" class="view">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">채널</h1>
+          <p class="view-sub">채널별 아카이브 대상과 제외 항목을 개별 관리합니다.</p>
+        </div>
+        <button class="primary" onclick="resetChannelEditor()">새 채널 추가</button>
+      </div>
+
+      <div class="channels-split">
+        <div class="channels-ledger" id="channelsTableWrap"></div>
+
+        <aside class="side-editor">
+          <h3 id="editorTitle">새 채널 추가</h3>
+          <p class="side-editor-sub" id="editorSub">URL을 입력하면 ID는 자동으로 채워집니다.</p>
+
+          <form id="channelForm" onsubmit="event.preventDefault(); saveChannel();">
+            <input type="hidden" id="c_mode" value="add">
+            <div class="field">
+              <label for="c_url">채널 URL</label>
+              <input type="url" id="c_url" required placeholder="https://www.youtube.com/@handle">
+            </div>
+            <div class="two-col">
+              <div class="field">
+                <label for="c_id">채널 ID</label>
+                <input type="text" id="c_id" placeholder="자동 생성">
+              </div>
+              <div class="field">
+                <label for="c_name">표시 이름</label>
+                <input type="text" id="c_name" placeholder="채널 이름">
+              </div>
+            </div>
+            <div class="field">
+              <label for="c_enabled">상태</label>
+              <select id="c_enabled">
+                <option value="true">활성 (전체 동기화 포함)</option>
+                <option value="false">일시정지</option>
+              </select>
+            </div>
+
+            <div style="font-size:12px;color:var(--ink-3);margin-top:18px;letter-spacing:0.03em;">아카이브 항목 오버라이드</div>
+            <div class="tri-list" id="triOverrides"></div>
+
+            <div class="two-col">
+              <div class="field">
+                <label for="c_maxResolution">최대 해상도</label>
+                <input type="text" id="c_maxResolution" placeholder="상속 (예: 1080)">
+              </div>
+              <div class="field">
+                <label for="c_mergeFormat">병합 포맷</label>
+                <input type="text" id="c_mergeFormat" placeholder="상속 (mkv / mp4)">
+              </div>
+              <div class="field">
+                <label for="c_subLangs">자막 언어</label>
+                <input type="text" id="c_subLangs" placeholder="상속 (ko,en)">
+              </div>
+              <div class="field">
+                <label for="c_limitRate">속도 제한</label>
+                <input type="text" id="c_limitRate" placeholder="상속 (예: 5M)">
+              </div>
+            </div>
+            <div class="field">
+              <label for="c_cookiesFromBrowser">브라우저 쿠키</label>
+              <input type="text" id="c_cookiesFromBrowser" placeholder="상속 (firefox, chrome, chromium...)">
+            </div>
+            <div class="field">
+              <label for="c_cookiesFile">쿠키 파일 경로</label>
+              <input type="text" id="c_cookiesFile" placeholder="상속 (/path/to/cookies.txt)">
+            </div>
+            <div class="field">
+              <label for="c_extraArgs">추가 yt-dlp 인자</label>
+              <input type="text" id="c_extraArgs" placeholder="상속 (예: --dateafter 20250101)">
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:16px;">
+              <button type="submit" class="primary" style="flex:1;" id="btnSaveChannel">채널 저장</button>
+              <button type="button" onclick="resetChannelEditor()">초기화</button>
+            </div>
+          </form>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3. Live Logs -->
+    <section id="view-logs" class="view">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">실행 로그</h1>
+          <p class="view-sub">진행 중인 yt-dlp 출력과 채널별 기록을 확인합니다.</p>
+        </div>
+        <div class="logs-bar">
+          <select id="logSource" onchange="loadLogSource()" style="width:auto;min-width:210px;">
             <option value="__live__">실시간 스트림 (SSE)</option>
           </select>
-          <label style="font-size:0.84rem;color:var(--muted);display:flex;align-items:center;gap:5px;">
-            <input type="checkbox" id="autoScroll" checked> 자동 스크롤
+          <label style="font-size:13px;color:var(--ink-2);display:inline-flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="autoScroll" checked style="accent-color:var(--accent);"> 자동 스크롤
           </label>
-          <button class="sm" onclick="clearLogView()">화면 지우기</button>
+          <button onclick="clearLogView()">지우기</button>
         </div>
       </div>
-      <div id="logBox" class="log-box">로그 대기 중...</div>
-    </div>
-  </div>
-
-  <!-- Settings & Discord Tab -->
-  <div id="tab-settings" class="panel">
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">전역 설정 · Discord 알림 · 내장 스케줄러</div>
-        <button class="primary" onclick="saveGlobalConfig()">전체 설정 저장</button>
+      <div class="logs-wrap">
+        <div class="terminal-pane" id="logBox">로그 대기 중...</div>
       </div>
-      <form id="globalForm" onsubmit="event.preventDefault(); saveGlobalConfig();">
-        <div class="section-sep">Discord 웹훅 알림</div>
-        <div class="form-grid">
-          <div class="field"><label>Discord Webhook URL</label><input type="url" id="d_webhookUrl" placeholder="https://discord.com/api/webhooks/..."></div>
-          <div class="field"><label>봇 표시 이름</label><input type="text" id="d_botName" placeholder="yt-archiver"></div>
-          <div class="field" style="justify-content:flex-end;">
-            <label>&nbsp;</label>
-            <button type="button" class="discord" onclick="testDiscord()">Discord 테스트 알림 전송</button>
+    </section>
+
+    <!-- 4. Global Settings & Discord -->
+    <section id="view-settings" class="view">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">설정 · 알림</h1>
+          <p class="view-sub">전역 기본값은 yt-archiver.json에 저장되어 CLI와 동일하게 적용됩니다.</p>
+        </div>
+        <button class="primary" onclick="saveGlobalConfig()">변경 사항 저장</button>
+      </div>
+
+      <form class="settings-body" id="globalForm" onsubmit="event.preventDefault(); saveGlobalConfig();">
+        <div class="spec-section">
+          <div class="spec-aside">
+            <h3>Discord 알림</h3>
+            <p>동기화 시작, 완료(신규 편수·소요 시간), 오류 시 지정한 웹훅 채널로 알림을 보냅니다.</p>
+          </div>
+          <div>
+            <div class="two-col">
+              <div class="field">
+                <label for="d_webhookUrl">Webhook URL</label>
+                <input type="url" id="d_webhookUrl" placeholder="https://discord.com/api/webhooks/...">
+              </div>
+              <div class="field">
+                <label for="d_botName">표시 이름</label>
+                <input type="text" id="d_botName" placeholder="yt-archiver">
+              </div>
+            </div>
+            <div class="toggle-list" style="margin-top:8px;">
+              <label class="toggle-row"><span>Discord 알림 사용</span><input type="checkbox" id="d_enabled"></label>
+              <label class="toggle-row"><span>동기화 시작 시 알림</span><input type="checkbox" id="d_notifyOnStart"></label>
+              <label class="toggle-row"><span>동기화 완료 시 알림</span><input type="checkbox" id="d_notifyOnComplete"></label>
+              <label class="toggle-row"><span>오류 발생 시 알림</span><input type="checkbox" id="d_notifyOnError"></label>
+            </div>
+            <div style="margin-top:12px;">
+              <button type="button" onclick="testDiscord()">테스트 알림 전송</button>
+            </div>
           </div>
         </div>
-        <div class="check-grid">
-          <label class="check-item"><input type="checkbox" id="d_enabled"> Discord 알림 활성화</label>
-          <label class="check-item"><input type="checkbox" id="d_notifyOnStart"> 동기화 시작 시 알림</label>
-          <label class="check-item"><input type="checkbox" id="d_notifyOnComplete"> 동기화 완료 시 알림</label>
-          <label class="check-item"><input type="checkbox" id="d_notifyOnError"> 오류 발생 시 알림</label>
-        </div>
 
-        <div class="section-sep">내장 크로스플랫폼 자동 스케줄러 (웹 대시보드 실행 중 자동 동작)</div>
-        <div class="form-grid">
-          <div class="field"><label>실행 간격 (분, 최소 5분)</label><input type="number" id="s_intervalMinutes" min="5" value="360"></div>
-        </div>
-        <div class="check-grid">
-          <label class="check-item"><input type="checkbox" id="s_enabled"> 내장 자동 동기화 활성화 (Linux / Windows / macOS 공통)</label>
-          <label class="check-item"><input type="checkbox" id="s_runOnStartup"> 대시보드 시작 시 즉시 1회 동기화</label>
-        </div>
-
-        <div class="section-sep">경로 및 실행 바이너리</div>
-        <div class="form-grid">
-          <div class="field"><label>아카이브 저장 폴더</label><input type="text" id="g_archiveDir"></div>
-          <div class="field"><label>로그 폴더</label><input type="text" id="g_logDir"></div>
-          <div class="field"><label>yt-dlp 경로</label><input type="text" id="g_ytDlpBin"></div>
-          <div class="field"><label>ffmpeg 경로</label><input type="text" id="g_ffmpegBin"></div>
-        </div>
-
-        <div class="section-sep">기본 아카이브 항목 (옵션으로 일부 제외 가능)</div>
-        <div class="check-grid">
-          <label class="check-item"><input type="checkbox" id="g_downloadVideo"> 영상 다운로드</label>
-          <label class="check-item"><input type="checkbox" id="g_audioOnly"> 오디오만 추출</label>
-          <label class="check-item"><input type="checkbox" id="g_writeInfoJson"> 메타데이터 (.info.json)</label>
-          <label class="check-item"><input type="checkbox" id="g_writeDescription"> 영상 설명 (.description)</label>
-          <label class="check-item"><input type="checkbox" id="g_writeThumbnail"> 썸네일 이미지 저장</label>
-          <label class="check-item"><input type="checkbox" id="g_embedThumbnail"> 썸네일 임베드</label>
-          <label class="check-item"><input type="checkbox" id="g_embedMetadata"> 메타데이터 임베드</label>
-          <label class="check-item"><input type="checkbox" id="g_writeSubs"> 자막 다운로드</label>
-          <label class="check-item"><input type="checkbox" id="g_writeAutoSubs"> 자동 생성 자막 포함</label>
-          <label class="check-item"><input type="checkbox" id="g_embedSubs"> 자막 영상에 임베드</label>
-          <label class="check-item"><input type="checkbox" id="g_writeComments"> 댓글 아카이브</label>
-          <label class="check-item"><input type="checkbox" id="g_liveChat"> 라이브 채팅 리플레이</label>
-        </div>
-
-        <div class="section-sep">화질 · 포맷 · 자막 · 요청 제한 · 인증</div>
-        <div class="form-grid">
-          <div class="field"><label>비디오 포맷 (-f)</label><input type="text" id="g_videoFormat"></div>
-          <div class="field">
-            <label>병합 컨테이너</label>
-            <select id="g_mergeFormat">
-              <option value="mkv">mkv (권장)</option>
-              <option value="mp4">mp4 (브라우저 호환 최고)</option>
-              <option value="webm">webm</option>
-            </select>
+        <div class="spec-section">
+          <div class="spec-aside">
+            <h3>내장 자동 동기화</h3>
+            <p>대시보드가 실행 중일 때 OS와 무관하게 설정된 주기로 전체 채널을 동기화합니다.</p>
           </div>
-          <div class="field"><label>최대 해상도 (0=최고화질)</label><input type="number" id="g_maxResolution" min="0"></div>
-          <div class="field"><label>자막 언어 (쉼표 구분)</label><input type="text" id="g_subLangs"></div>
-          <div class="field"><label>자막 포맷</label><input type="text" id="g_subFormat"></div>
-          <div class="field"><label>최소 대기 시간 (초)</label><input type="number" id="g_sleepInterval" min="0"></div>
-          <div class="field"><label>최대 대기 시간 (초)</label><input type="number" id="g_maxSleepInterval" min="0"></div>
-          <div class="field"><label>요청 간격 (초)</label><input type="number" id="g_sleepRequests" min="0"></div>
-          <div class="field"><label>자막 대기 시간 (초)</label><input type="number" id="g_sleepSubtitles" min="0"></div>
-          <div class="field"><label>속도 제한 (예: 5M)</label><input type="text" id="g_limitRate"></div>
-          <div class="field"><label>yt-dlp 재시도</label><input type="number" id="g_retries" min="0"></div>
-          <div class="field"><label>조각 재시도</label><input type="number" id="g_fragmentRetries" min="0"></div>
-          <div class="field"><label>래퍼 재시도</label><input type="number" id="g_wrapperRetries" min="0"></div>
-          <div class="field"><label>래퍼 재시도 대기 (초)</label><input type="number" id="g_wrapperRetryDelay" min="1"></div>
-          <div class="field"><label>브라우저 쿠키 (firefox, chrome...)</label><input type="text" id="g_cookiesFromBrowser"></div>
-          <div class="field"><label>쿠키 파일 경로 (cookies.txt)</label><input type="text" id="g_cookiesFile"></div>
-          <div class="field"><label>출력 파일명 템플릿</label><input type="text" id="g_outputTemplate"></div>
-          <div class="field"><label>추가 yt-dlp 인자</label><input type="text" id="g_extraArgs"></div>
+          <div>
+            <div class="field" style="max-width:240px;">
+              <label for="s_intervalMinutes">실행 간격 (분)</label>
+              <input type="number" id="s_intervalMinutes" min="5" value="360">
+            </div>
+            <div class="toggle-list">
+              <label class="toggle-row"><span>내장 자동 동기화 활성화</span><input type="checkbox" id="s_enabled"></label>
+              <label class="toggle-row"><span>대시보드 시작 시 즉시 1회 실행</span><input type="checkbox" id="s_runOnStartup"></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="spec-section">
+          <div class="spec-aside">
+            <h3>저장 경로 · 도구</h3>
+            <p>아카이브 파일과 로그가 기록되는 위치와 외부 실행 파일 경로입니다.</p>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="g_archiveDir">아카이브 폴더</label><input type="text" id="g_archiveDir"></div>
+            <div class="field"><label for="g_logDir">로그 폴더</label><input type="text" id="g_logDir"></div>
+            <div class="field"><label for="g_ytDlpBin">yt-dlp 실행 파일</label><input type="text" id="g_ytDlpBin"></div>
+            <div class="field"><label for="g_ffmpegBin">ffmpeg 실행 파일</label><input type="text" id="g_ffmpegBin"></div>
+          </div>
+        </div>
+
+        <div class="spec-section">
+          <div class="spec-aside">
+            <h3>기본 수집 항목</h3>
+            <p>모든 채널에 기본 적용됩니다. 채널 편집에서 개별 항목만 켜거나 끌 수 있습니다.</p>
+          </div>
+          <div class="toggle-list">
+            <label class="toggle-row"><span>영상 다운로드</span><input type="checkbox" id="g_downloadVideo"></label>
+            <label class="toggle-row"><span>오디오만 추출</span><input type="checkbox" id="g_audioOnly"></label>
+            <label class="toggle-row"><span>메타데이터 저장 (.info.json)</span><input type="checkbox" id="g_writeInfoJson"></label>
+            <label class="toggle-row"><span>영상 설명 저장 (.description)</span><input type="checkbox" id="g_writeDescription"></label>
+            <label class="toggle-row"><span>썸네일 저장 (.jpg)</span><input type="checkbox" id="g_writeThumbnail"></label>
+            <label class="toggle-row"><span>썸네일 파일 임베드</span><input type="checkbox" id="g_embedThumbnail"></label>
+            <label class="toggle-row"><span>메타데이터 파일 임베드</span><input type="checkbox" id="g_embedMetadata"></label>
+            <label class="toggle-row"><span>자막 다운로드</span><input type="checkbox" id="g_writeSubs"></label>
+            <label class="toggle-row"><span>자동 생성 자막 포함</span><input type="checkbox" id="g_writeAutoSubs"></label>
+            <label class="toggle-row"><span>자막 영상 임베드</span><input type="checkbox" id="g_embedSubs"></label>
+            <label class="toggle-row"><span>댓글 아카이브</span><input type="checkbox" id="g_writeComments"></label>
+            <label class="toggle-row"><span>라이브 채팅 리플레이</span><input type="checkbox" id="g_liveChat"></label>
+          </div>
+        </div>
+
+        <div class="spec-section">
+          <div class="spec-aside">
+            <h3>화질 · 자막 · 제한</h3>
+            <p>포맷 선택, 요청 간격, 재시도 횟수, 쿠키 인증을 조정합니다.</p>
+          </div>
+          <div class="two-col">
+            <div class="field"><label for="g_videoFormat">비디오 포맷 (-f)</label><input type="text" id="g_videoFormat"></div>
+            <div class="field">
+              <label for="g_mergeFormat">병합 컨테이너</label>
+              <select id="g_mergeFormat">
+                <option value="mkv">mkv</option>
+                <option value="mp4">mp4 (브라우저 재생 호환)</option>
+                <option value="webm">webm</option>
+              </select>
+            </div>
+            <div class="field"><label for="g_maxResolution">최대 해상도 (0 = 원본)</label><input type="number" id="g_maxResolution" min="0"></div>
+            <div class="field"><label for="g_subLangs">자막 언어</label><input type="text" id="g_subLangs"></div>
+            <div class="field"><label for="g_subFormat">자막 포맷</label><input type="text" id="g_subFormat"></div>
+            <div class="field"><label for="g_limitRate">대역폭 제한 (예: 5M)</label><input type="text" id="g_limitRate"></div>
+            <div class="field"><label for="g_sleepInterval">최소 대기 (초)</label><input type="number" id="g_sleepInterval" min="0"></div>
+            <div class="field"><label for="g_maxSleepInterval">최대 대기 (초)</label><input type="number" id="g_maxSleepInterval" min="0"></div>
+            <div class="field"><label for="g_sleepRequests">요청 간격 (초)</label><input type="number" id="g_sleepRequests" min="0"></div>
+            <div class="field"><label for="g_sleepSubtitles">자막 대기 (초)</label><input type="number" id="g_sleepSubtitles" min="0"></div>
+            <div class="field"><label for="g_retries">yt-dlp 재시도</label><input type="number" id="g_retries" min="0"></div>
+            <div class="field"><label for="g_fragmentRetries">조각 재시도</label><input type="number" id="g_fragmentRetries" min="0"></div>
+            <div class="field"><label for="g_wrapperRetries">래퍼 재시도</label><input type="number" id="g_wrapperRetries" min="0"></div>
+            <div class="field"><label for="g_wrapperRetryDelay">래퍼 재시도 대기 (초)</label><input type="number" id="g_wrapperRetryDelay" min="1"></div>
+            <div class="field"><label for="g_cookiesFromBrowser">브라우저 쿠키</label><input type="text" id="g_cookiesFromBrowser" placeholder="firefox, chrome, chromium..."></div>
+            <div class="field"><label for="g_cookiesFile">쿠키 파일 (cookies.txt)</label><input type="text" id="g_cookiesFile"></div>
+            <div class="field" style="grid-column:1/-1;"><label for="g_outputTemplate">출력 파일명 템플릿</label><input type="text" id="g_outputTemplate" class="mono"></div>
+            <div class="field" style="grid-column:1/-1;"><label for="g_extraArgs">추가 yt-dlp 인자</label><input type="text" id="g_extraArgs" class="mono"></div>
+          </div>
         </div>
       </form>
-    </div>
-  </div>
+    </section>
 
-  <!-- Schedule Tab -->
-  <div id="tab-schedule" class="panel">
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">OS 스케줄러 설정 (Linux / macOS / Windows)</div>
-      </div>
-      <div class="form-grid">
-        <div class="field">
-          <label>스케줄러 종류</label>
-          <select id="schedType" onchange="applySchedPreset()">
-            <option value="systemd">Linux: systemd --user timer (권장)</option>
-            <option value="systemd-web">Linux: 웹 대시보드 상시 실행 서비스</option>
-            <option value="cron">Linux / macOS: crontab</option>
-            <option value="windows">Windows: 작업 스케줄러 (PowerShell / schtasks)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>주기 프리셋</label>
-          <select id="schedPreset" onchange="applySchedPreset()">
-            <option value="daily">매일 새벽 3시</option>
-            <option value="6h">6시간마다</option>
-            <option value="12h">12시간마다</option>
-            <option value="hourly">매시간</option>
-            <option value="weekly">매주 일요일 새벽 3시</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>주기 식 (직접 수정 가능)</label>
-          <input type="text" id="schedExpr" value="daily">
+    <!-- 5. OS Schedule -->
+    <section id="view-schedule" class="view">
+      <div class="view-header">
+        <div>
+          <h1 class="view-title">예약 실행</h1>
+          <p class="view-sub">운영체제별 정기 실행 설정을 생성하거나 Linux에 바로 등록합니다.</p>
         </div>
       </div>
-      <div class="actions" style="margin-top:14px;">
-        <button onclick="previewSchedule()">미리보기 갱신</button>
-        <button class="primary" onclick="installSchedule()">Linux 자동 설치 (systemd / cron)</button>
+
+      <div class="schedule-split">
+        <div>
+          <div class="field">
+            <label for="schedType">대상 스케줄러</label>
+            <select id="schedType" onchange="applySchedPreset()">
+              <option value="systemd">Linux — systemd --user timer</option>
+              <option value="systemd-web">Linux — 대시보드 상시 실행 서비스</option>
+              <option value="cron">Linux / macOS — crontab</option>
+              <option value="windows">Windows — 작업 스케줄러</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="schedPreset">주기 프리셋</label>
+            <select id="schedPreset" onchange="applySchedPreset()">
+              <option value="daily">매일 새벽 3시</option>
+              <option value="6h">6시간마다</option>
+              <option value="12h">12시간마다</option>
+              <option value="hourly">매시간</option>
+              <option value="weekly">매주 일요일 새벽 3시</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="schedExpr">주기 표현식</label>
+            <input type="text" id="schedExpr" value="daily" class="mono" oninput="previewSchedule()">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;">
+            <button class="primary" onclick="installSchedule()">Linux 자동 설치</button>
+            <button onclick="copySchedule()">코드 복사</button>
+          </div>
+        </div>
+
+        <pre class="code-view" id="schedPreview">불러오는 중...</pre>
       </div>
-      <pre id="schedPreview" class="code-block">불러오는 중...</pre>
-    </div>
-  </div>
+    </section>
+  </main>
 </div>
 
-<!-- Video Player & Detail Modal -->
-<div class="modal-backdrop" id="videoModal" onclick="if(event.target===this) closeVideoModal()">
-  <div class="modal wide">
-    <div class="card-header">
-      <div class="card-title" id="vModalTitle">영상 재생</div>
-      <button class="sm" onclick="closeVideoModal()">닫기</button>
-    </div>
-    <div class="player-wrap" id="vPlayerWrap"></div>
-    <div id="vMetaBar" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;font-size:0.84rem;color:var(--muted);"></div>
-    <div id="vTags" class="tags-wrap"></div>
-    <div id="vDesc" class="desc-box" style="display:none;"></div>
-    <div id="vCommentsSection" style="display:none;margin-top:14px;">
-      <div class="section-sep" id="vCommentsTitle">아카이브된 댓글</div>
-      <div id="vCommentsList" style="max-height:300px;overflow-y:auto;"></div>
-    </div>
-  </div>
-</div>
-
-<!-- Add/Edit Channel Modal -->
-<div class="modal-backdrop" id="channelModal">
-  <div class="modal">
-    <div class="card-header">
-      <div class="card-title" id="modalTitle">채널 추가</div>
-      <button class="sm" onclick="closeChannelModal()">닫기</button>
-    </div>
-    <form id="channelForm" onsubmit="event.preventDefault(); saveChannel();">
-      <input type="hidden" id="c_mode" value="add">
-      <div class="form-grid">
-        <div class="field"><label>채널 ID (비우면 자동 생성)</label><input type="text" id="c_id" placeholder="예: my-channel"></div>
-        <div class="field"><label>표시 이름</label><input type="text" id="c_name" placeholder="채널 이름"></div>
-        <div class="field"><label>채널 URL *</label><input type="url" id="c_url" required placeholder="https://www.youtube.com/@handle"></div>
-        <div class="field">
-          <label>활성 상태</label>
-          <select id="c_enabled">
-            <option value="true">활성 (전체 동기화에 포함)</option>
-            <option value="false">일시정지</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="section-sep">채널별 아카이브 항목 오버라이드 (상속 시 전역 설정 사용)</div>
-      <div class="form-grid" id="triOverrides"></div>
-
-      <div class="section-sep">채널별 세부 값 오버라이드 (빈칸 = 전역 설정 상속)</div>
-      <div class="form-grid">
-        <div class="field"><label>최대 해상도 (0=최고)</label><input type="text" id="c_maxResolution" placeholder="예: 1080"></div>
-        <div class="field"><label>병합 포맷 (mkv/mp4)</label><input type="text" id="c_mergeFormat" placeholder="mp4"></div>
-        <div class="field"><label>자막 언어</label><input type="text" id="c_subLangs" placeholder="ko,en"></div>
-        <div class="field"><label>브라우저 쿠키</label><input type="text" id="c_cookiesFromBrowser" placeholder="firefox"></div>
-        <div class="field"><label>쿠키 파일 경로</label><input type="text" id="c_cookiesFile"></div>
-        <div class="field"><label>속도 제한</label><input type="text" id="c_limitRate" placeholder="5M"></div>
-        <div class="field"><label>추가 yt-dlp 인자</label><input type="text" id="c_extraArgs"></div>
-      </div>
-
-      <div class="actions" style="margin-top:18px; justify-content:flex-end;">
-        <button type="button" onclick="closeChannelModal()">취소</button>
-        <button type="submit" class="primary">저장</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div id="toast" class="toast"></div>
+<div class="toast" id="toast"></div>
 
 <script>
 const TRI_FIELDS = [
@@ -526,7 +1246,7 @@ const TRI_FIELDS = [
   ['audioOnly', '오디오만 추출'],
   ['writeInfoJson', '메타데이터 (.info.json)'],
   ['writeDescription', '영상 설명 (.description)'],
-  ['writeThumbnail', '썸네일 이미지'],
+  ['writeThumbnail', '썸네일 저장'],
   ['embedThumbnail', '썸네일 임베드'],
   ['embedMetadata', '메타데이터 임베드'],
   ['writeSubs', '자막 다운로드'],
@@ -536,17 +1256,22 @@ const TRI_FIELDS = [
   ['liveChat', '라이브 채팅 리플레이']
 ];
 
+const triState = {};
 let channelsCache = [];
-let liveLines = [];
+let catalogItems = [];
+let selectedVideoKey = null;
+let archiveMode = 'ledger';
 let currentPage = 1;
 let searchTimer = null;
+let liveLines = [];
 let sse = null;
 
 function toast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 3200);
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2800);
 }
 
 function esc(s) {
@@ -572,10 +1297,7 @@ function fmtBytes(b) {
 }
 
 async function api(url, opts = {}) {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...opts
-  });
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
   const text = await res.text();
   let data = {};
   try { data = JSON.parse(text); } catch { data = { error: text }; }
@@ -583,73 +1305,89 @@ async function api(url, opts = {}) {
   return data;
 }
 
-function switchTab(name, el) {
-  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-  el.classList.add('active');
-  document.getElementById('tab-' + name).classList.add('active');
+function switchView(name, btn) {
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.getElementById('view-' + name).classList.add('active');
   if (name === 'archive') searchCatalog(currentPage);
-  if (name === 'schedule') previewSchedule();
-  if (name === 'settings') loadGlobalConfig();
+  if (name === 'channels') refreshChannels();
   if (name === 'logs') loadLogSource();
+  if (name === 'settings') loadGlobalConfig();
+  if (name === 'schedule') previewSchedule();
 }
 
-function initTriFieldsUI() {
-  document.getElementById('triOverrides').innerHTML = TRI_FIELDS.map(([key, label]) => `
-    <div class="field">
-      <label>${label}</label>
-      <select id="c_${key}">
-        <option value="inherit">전역 설정 상속</option>
-        <option value="true">켜기 (On)</option>
-        <option value="false">끄기 (Off)</option>
-      </select>
-    </div>
-  `).join('');
+/* ===== Tri-state Segmented Controls ===== */
+function initTriControls() {
+  const wrap = document.getElementById('triOverrides');
+  wrap.innerHTML = TRI_FIELDS.map(([key, label]) => {
+    triState[key] = 'inherit';
+    return `
+      <div class="tri-row">
+        <span>${label}</span>
+        <div class="segmented" data-tri="${key}">
+          <button type="button" class="active" onclick="setTri('${key}','inherit')">상속</button>
+          <button type="button" onclick="setTri('${key}','true')">켜기</button>
+          <button type="button" onclick="setTri('${key}','false')">끄기</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
+function setTri(key, val) {
+  triState[key] = val;
+  const grp = document.querySelector(`[data-tri="${key}"]`);
+  if (!grp) return;
+  const btns = grp.querySelectorAll('button');
+  btns[0].classList.toggle('active', val === 'inherit');
+  btns[1].classList.toggle('active', val === 'true');
+  btns[2].classList.toggle('active', val === 'false');
+}
+
+/* ===== Status & Rail ===== */
 async function refreshStatus() {
   try {
     const st = await api('/api/status');
-    const badge = document.getElementById('jobBadge');
-    const running = st.running;
-    document.getElementById('btnStop').disabled = !running;
-    if (running) {
-      badge.className = 'badge running';
-      badge.textContent = `동기화 중: ${st.currentChannel || '...'} (${st.currentAttempt}/${st.maxAttempts})` +
-        (st.queuedJobs > 0 ? ` +대기 ${st.queuedJobs}` : '');
-    } else {
-      badge.className = 'badge ok';
-      badge.textContent = st.schedulerEnabled ? `대기 중 (자동 ${st.schedulerIntervalMinutes}분)` : '대기 중';
-    }
-    const db = document.getElementById('discordBadge');
-    db.style.display = st.discordEnabled ? 'inline-flex' : 'none';
-    db.className = 'badge discord';
+    const ytText = st.ytDlpVersion ? `yt-dlp ${st.ytDlpVersion}` : 'yt-dlp 미설치';
+    const ffText = st.ffmpegVersion ? 'ffmpeg OK' : 'ffmpeg 미설치';
+    document.getElementById('railEnv').textContent = `${ytText} · ${ffText}`;
 
-    document.getElementById('statChannels').textContent = st.channelCount;
-    document.getElementById('statEnabled').textContent = `활성 ${st.enabledCount}개`;
-    document.getElementById('statVideos').textContent = st.totalVideos.toLocaleString();
-    document.getElementById('statIndexed').textContent = `검색 인덱스: ${st.indexedVideos.toLocaleString()}개`;
-    document.getElementById('statDiskUsed').textContent = st.totalSizeHuman;
-    document.getElementById('statDiskFree').textContent = `여유: ${st.diskFreeHuman}`;
+    document.getElementById('navArchiveCount').textContent = st.indexedVideos;
+    document.getElementById('navChannelCount').textContent = st.channelCount;
+    document.getElementById('navDiscordState').textContent = st.discordEnabled ? 'ON' : '';
+    document.getElementById('navSchedState').textContent = st.schedulerEnabled ? `${st.schedulerIntervalMinutes}m` : '';
 
-    const ytEl = document.getElementById('statYtDlp');
-    if (st.ytDlpVersion) {
-      ytEl.textContent = 'yt-dlp ' + st.ytDlpVersion;
-      ytEl.style.color = 'var(--green)';
+    document.getElementById('railVideos').textContent = st.totalVideos.toLocaleString();
+    document.getElementById('railUsed').textContent = st.totalSizeHuman;
+    document.getElementById('railFree').textContent = st.diskFreeHuman;
+    document.getElementById('railEnabled').textContent = `${st.enabledCount}/${st.channelCount}`;
+
+    const dot = document.getElementById('jobDot');
+    const txt = document.getElementById('jobText');
+    document.getElementById('btnStop').disabled = !st.running;
+    if (st.running) {
+      dot.className = 'status-dot active';
+      txt.textContent = `동기화: ${st.currentChannel || '...'} (${st.currentAttempt}/${st.maxAttempts})` +
+        (st.queuedJobs > 0 ? ` +${st.queuedJobs}` : '');
     } else {
-      ytEl.textContent = 'yt-dlp 미설치';
-      ytEl.style.color = 'var(--red)';
+      dot.className = 'status-dot ok';
+      txt.textContent = st.schedulerEnabled ? `대기 중 · ${st.schedulerIntervalMinutes}분 주기` : '대기 중';
     }
-    document.getElementById('statFfmpeg').textContent = st.ffmpegVersion
-      ? 'ffmpeg OK'
-      : `설치: ${st.installHint}`;
   } catch {}
 }
 
-/* ===== Archive Search & Player ===== */
+/* ===== Archive Browser & Inspector ===== */
+function setArchiveMode(mode) {
+  archiveMode = mode;
+  document.getElementById('modeLedger').classList.toggle('active', mode === 'ledger');
+  document.getElementById('modeSheet').classList.toggle('active', mode === 'sheet');
+  renderCatalog();
+}
+
 function debouncedSearch() {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => searchCatalog(1), 220);
+  searchTimer = setTimeout(() => searchCatalog(1), 200);
 }
 
 async function searchCatalog(page = 1) {
@@ -657,138 +1395,185 @@ async function searchCatalog(page = 1) {
   const q = document.getElementById('searchInput').value.trim();
   const ch = document.getElementById('searchChannel').value;
   const sort = document.getElementById('searchSort').value;
-
   try {
     const data = await api(`/api/catalog?q=${encodeURIComponent(q)}&channel=${encodeURIComponent(ch)}&sort=${encodeURIComponent(sort)}&page=${page}&pageSize=24`);
-    document.getElementById('catalogSummary').textContent =
-      `검색 결과 ${data.total.toLocaleString()}개 (페이지 ${data.page} / ${Math.max(1, Math.ceil(data.total / data.pageSize))})`;
-
-    const grid = document.getElementById('videoGrid');
-    if (!data.items || data.items.length === 0) {
-      grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">
-        ${q ? `"${esc(q)}"에 해당하는 아카이브 영상이 없습니다.` : '아카이브된 영상이 아직 없습니다. 채널을 추가하고 동기화한 뒤 인덱스 새로고침을 눌러 보세요.'}
-      </div>`;
-      document.getElementById('catalogPager').innerHTML = '';
-      return;
-    }
-
-    grid.innerHTML = data.items.map(v => `
-      <div class="video-card" onclick="openVideoModal('${encodeURIComponent(v.key)}')">
-        <div class="thumb-wrap">
-          ${v.thumbnailRelPath
-            ? `<img src="/api/thumb/${encodeURIComponent(v.key)}" loading="lazy" alt="">`
-            : '<span>썸네일 없음</span>'}
-          ${v.mediaExt ? `<span class="thumb-ext">${esc(v.mediaExt)}</span>` : ''}
-          ${v.durationSeconds > 0 ? `<span class="thumb-dur">${fmtDur(v.durationSeconds)}</span>` : ''}
-        </div>
-        <div class="video-body">
-          <div class="video-title" title="${esc(v.title)}">${esc(v.title)}</div>
-          <div class="video-meta">
-            <span>${esc(v.uploader || v.channelId)}</span>
-            ${v.uploadDate ? `<span>• ${esc(v.uploadDate)}</span>` : ''}
-          </div>
-          <div class="video-meta">
-            ${v.viewCount > 0 ? `<span>조회 ${v.viewCount.toLocaleString()}</span>` : ''}
-            ${v.mediaBytes > 0 ? `<span>• ${fmtBytes(v.mediaBytes)}</span>` : ''}
-            ${v.commentCount > 0 ? `<span>• 댓글 ${v.commentCount.toLocaleString()}</span>` : ''}
-            ${v.hasLiveChat ? `<span>• 라이브채팅</span>` : ''}
-          </div>
-        </div>
-      </div>
-    `).join('');
-
+    catalogItems = data.items || [];
     const totalPages = Math.max(1, Math.ceil(data.total / data.pageSize));
+    document.getElementById('catalogSummary').textContent =
+      q ? `"${q}" 검색 결과 ${data.total.toLocaleString()}편` : `전체 보관 항목 ${data.total.toLocaleString()}편`;
+    document.getElementById('catalogPageInfo').textContent = `${data.page} / ${totalPages}`;
+
+    renderCatalog();
+
     document.getElementById('catalogPager').innerHTML = totalPages > 1 ? `
-      <button class="sm" ${page <= 1 ? 'disabled' : ''} onclick="searchCatalog(${page - 1})">이전</button>
-      <span style="font-size:0.84rem;color:var(--muted);">${page} / ${totalPages}</span>
-      <button class="sm" ${page >= totalPages ? 'disabled' : ''} onclick="searchCatalog(${page + 1})">다음</button>
+      <button class="sm" ${page <= 1 ? 'disabled' : ''} onclick="searchCatalog(${page - 1})">이전 페이지</button>
+      <span class="mono">${page} / ${totalPages}</span>
+      <button class="sm" ${page >= totalPages ? 'disabled' : ''} onclick="searchCatalog(${page + 1})">다음 페이지</button>
     ` : '';
   } catch (e) {
     toast('검색 실패: ' + e.message);
   }
 }
 
-async function reindexCatalog() {
-  try {
-    const res = await api('/api/catalog/reindex', { method: 'POST', body: '{}' });
-    toast(`인덱스 갱신 완료 (${res.count}개 영상)`);
-    await searchCatalog(1);
-    await refreshStatus();
-  } catch (e) {
-    toast('인덱스 갱신 실패: ' + e.message);
+function renderCatalog() {
+  const container = document.getElementById('catalogContainer');
+  if (catalogItems.length === 0) {
+    const q = document.getElementById('searchInput').value.trim();
+    container.innerHTML = `<div class="empty-note">${q ? '일치하는 영상이 없습니다.' : '보관된 영상이 아직 없습니다. 채널을 등록하고 동기화한 뒤 재색인을 실행하세요.'}</div>`;
+    return;
   }
+
+  if (archiveMode === 'sheet') {
+    container.innerHTML = `<div class="sheet-grid">${catalogItems.map(v => {
+      const sel = v.key === selectedVideoKey ? 'selected' : '';
+      return `
+        <article class="sheet-item ${sel}" onclick="selectVideo('${encodeURIComponent(v.key)}')">
+          <div class="thumb-box">
+            ${v.thumbnailRelPath ? `<img src="/api/thumb/${encodeURIComponent(v.key)}" loading="lazy" alt="">` : '<span>NO THUMB</span>'}
+            ${v.durationSeconds > 0 ? `<span class="thumb-time">${fmtDur(v.durationSeconds)}</span>` : ''}
+          </div>
+          <div>
+            <div class="ledger-title">${esc(v.title)}</div>
+            <div class="ledger-sub">
+              <span>${esc(v.uploader || v.channelId)}</span>
+              ${v.uploadDate ? `<span class="mono">${esc(v.uploadDate)}</span>` : ''}
+              ${v.mediaBytes > 0 ? `<span class="mono">${fmtBytes(v.mediaBytes)}</span>` : ''}
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('')}</div>`;
+    return;
+  }
+
+  container.innerHTML = catalogItems.map(v => {
+    const sel = v.key === selectedVideoKey ? 'selected' : '';
+    const flags = [
+      v.mediaExt ? v.mediaExt.toUpperCase() : 'META',
+      v.subtitles && v.subtitles.length ? `자막 ${v.subtitles.length}` : '',
+      v.commentCount > 0 ? `댓글 ${v.commentCount.toLocaleString()}` : '',
+      v.hasLiveChat ? '라이브채팅' : ''
+    ].filter(Boolean).join(' · ');
+
+    return `
+      <div class="ledger-row ${sel}" onclick="selectVideo('${encodeURIComponent(v.key)}')">
+        <div class="thumb-box">
+          ${v.thumbnailRelPath ? `<img src="/api/thumb/${encodeURIComponent(v.key)}" loading="lazy" alt="">` : '<span>NO THUMB</span>'}
+          ${v.durationSeconds > 0 ? `<span class="thumb-time">${fmtDur(v.durationSeconds)}</span>` : ''}
+        </div>
+        <div style="min-width:0;">
+          <div class="ledger-title">${esc(v.title)}</div>
+          <div class="ledger-sub">
+            <span>${esc(v.uploader || v.channelId)}</span>
+            ${v.viewCount > 0 ? `<span class="mono">조회 ${v.viewCount.toLocaleString()}</span>` : ''}
+            <span style="color:var(--ink-3);">${esc(flags)}</span>
+          </div>
+        </div>
+        <div class="ledger-right">
+          <div>${esc(v.uploadDate || '-')}</div>
+          <div>${v.mediaBytes > 0 ? fmtBytes(v.mediaBytes) : '-'}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
-async function openVideoModal(encodedKey) {
+async function selectVideo(encodedKey) {
   try {
     const data = await api('/api/catalog/' + encodedKey);
     const v = data.video;
-    document.getElementById('vModalTitle').textContent = v.title;
+    selectedVideoKey = v.key;
+    renderCatalog();
 
-    const wrap = document.getElementById('vPlayerWrap');
+    const split = document.getElementById('archiveSplit');
+    split.classList.remove('no-inspector');
+    document.getElementById('videoInspector').classList.remove('hidden');
+
+    document.getElementById('inspKicker').textContent = `${v.channelId} / ${v.videoId}`;
+    document.getElementById('inspTitle').textContent = v.title;
+
+    const player = document.getElementById('inspPlayer');
     const isAudio = ['opus','m4a','mp3','flac','wav'].includes((v.mediaExt || '').toLowerCase());
     if (v.mediaRelPath) {
       const tracks = (v.subtitles || []).map((s, idx) =>
         `<track kind="subtitles" label="${esc(s.lang)}" srclang="${esc(s.lang)}" src="/api/subtitle/${encodedKey}/${encodeURIComponent(s.lang)}" ${idx === 0 ? 'default' : ''}>`
       ).join('');
-      wrap.innerHTML = isAudio
+      player.innerHTML = isAudio
         ? `<audio controls autoplay src="/api/media/${encodedKey}"></audio>`
         : `<video controls autoplay preload="metadata" ${v.thumbnailRelPath ? `poster="/api/thumb/${encodedKey}"` : ''}>
              <source src="/api/media/${encodedKey}">
              ${tracks}
            </video>`;
     } else {
-      wrap.innerHTML = '<div class="empty">영상 파일이 없는 메타데이터 전용 항목입니다.</div>';
+      player.innerHTML = '<div style="padding:28px;color:#9b978d;font-size:13px;text-align:center;">영상 파일이 없는 메타데이터 항목입니다.</div>';
     }
 
-    document.getElementById('vMetaBar').innerHTML = `
-      <span><b>채널:</b> ${esc(v.uploader)} (${esc(v.channelId)})</span>
-      ${v.uploadDate ? `<span><b>업로드:</b> ${esc(v.uploadDate)}</span>` : ''}
-      ${v.durationSeconds ? `<span><b>길이:</b> ${fmtDur(v.durationSeconds)}</span>` : ''}
-      ${v.viewCount ? `<span><b>조회수:</b> ${v.viewCount.toLocaleString()}</span>` : ''}
-      ${v.likeCount ? `<span><b>좋아요:</b> ${v.likeCount.toLocaleString()}</span>` : ''}
-      ${v.mediaBytes ? `<span><b>크기:</b> ${fmtBytes(v.mediaBytes)}</span>` : ''}
-      ${v.webpageUrl ? `<a href="${esc(v.webpageUrl)}" target="_blank" rel="noreferrer" style="color:var(--accent);">원본 링크 ↗</a>` : ''}
+    document.getElementById('inspSpecs').innerHTML = `
+      <dt>업로더</dt><dd>${esc(v.uploader)}</dd>
+      <dt>업로드일</dt><dd class="mono">${esc(v.uploadDate || '-')}</dd>
+      <dt>길이 · 크기</dt><dd class="mono">${fmtDur(v.durationSeconds) || '-'} · ${fmtBytes(v.mediaBytes)} ${v.mediaExt ? `(${esc(v.mediaExt.toUpperCase())})` : ''}</dd>
+      <dt>조회 · 좋아요</dt><dd class="mono">${v.viewCount.toLocaleString()} · ${v.likeCount.toLocaleString()}</dd>
+      <dt>원본 링크</dt><dd><a href="${esc(v.webpageUrl)}" target="_blank" rel="noreferrer">${esc(v.webpageUrl)}</a></dd>
     `;
 
-    document.getElementById('vTags').innerHTML = (v.tags || [])
-      .map(t => `<span class="tag-pill">#${esc(t)}</span>`).join('');
+    document.getElementById('inspDesc').textContent = v.description || '저장된 설명이 없습니다.';
+    document.getElementById('inspTags').textContent = (v.tags && v.tags.length)
+      ? v.tags.map(t => '#' + t).join('  ')
+      : '';
 
-    const descEl = document.getElementById('vDesc');
-    if (v.description) {
-      descEl.textContent = v.description;
-      descEl.style.display = 'block';
-    } else {
-      descEl.style.display = 'none';
-    }
-
-    const cSec = document.getElementById('vCommentsSection');
     const comments = data.comments || [];
-    if (comments.length > 0) {
-      cSec.style.display = 'block';
-      document.getElementById('vCommentsTitle').textContent = `아카이브된 댓글 (${comments.length}개 표시)`;
-      document.getElementById('vCommentsList').innerHTML = comments.map(c => `
-        <div class="comment-item">
-          <div>
-            <span class="comment-author">${esc(c.author)}</span>
-            <span class="comment-meta">${esc(c.timeText)} ${c.likeCount > 0 ? `• 좋아요 ${c.likeCount}` : ''}</span>
-          </div>
-          <div style="margin-top:3px;white-space:pre-wrap;">${esc(c.text)}</div>
-        </div>
-      `).join('');
-    } else {
-      cSec.style.display = 'none';
-    }
+    document.getElementById('tabCommBtn').textContent = `댓글 (${comments.length})`;
+    document.getElementById('inspCommPane').innerHTML = comments.length
+      ? comments.map(c => `
+          <div class="comment-row">
+            <div class="comment-head">
+              <span class="comment-author">${esc(c.author)}</span>
+              <span class="mono">${esc(c.timeText)}${c.likeCount > 0 ? ` · ${c.likeCount}` : ''}</span>
+            </div>
+            <div style="white-space:pre-wrap;word-break:break-word;">${esc(c.text)}</div>
+          </div>`).join('')
+      : '<div class="empty-note" style="padding:20px 0;">저장된 댓글이 없습니다.</div>';
 
-    document.getElementById('videoModal').classList.add('open');
+    switchInspectorTab('desc');
   } catch (e) {
-    toast('영상 로드 실패: ' + e.message);
+    toast('영상 불러오기 실패: ' + e.message);
   }
 }
 
-function closeVideoModal() {
-  document.getElementById('videoModal').classList.remove('open');
-  document.getElementById('vPlayerWrap').innerHTML = '';
+function switchInspectorTab(tab) {
+  const isDesc = tab === 'desc';
+  document.getElementById('tabDescBtn').classList.toggle('active', isDesc);
+  document.getElementById('tabCommBtn').classList.toggle('active', !isDesc);
+  document.getElementById('inspDescPane').style.display = isDesc ? 'block' : 'none';
+  document.getElementById('inspCommPane').style.display = isDesc ? 'none' : 'block';
+}
+
+function toggleTheater() {
+  const split = document.getElementById('archiveSplit');
+  const on = split.classList.toggle('theater');
+  document.getElementById('btnTheater').textContent = on ? '기본 폭' : '넓게 보기';
+}
+
+function closeInspector() {
+  selectedVideoKey = null;
+  document.getElementById('inspPlayer').innerHTML = '';
+  document.getElementById('videoInspector').classList.add('hidden');
+  const split = document.getElementById('archiveSplit');
+  split.classList.remove('theater');
+  split.classList.add('no-inspector');
+  document.getElementById('btnTheater').textContent = '넓게 보기';
+  renderCatalog();
+}
+
+async function reindexCatalog() {
+  try {
+    const res = await api('/api/catalog/reindex', { method: 'POST', body: '{}' });
+    toast(`인덱스 갱신 완료 (${res.count}편)`);
+    await searchCatalog(1);
+    await refreshStatus();
+  } catch (e) {
+    toast('재색인 실패: ' + e.message);
+  }
 }
 
 /* ===== Channels ===== */
@@ -811,39 +1596,51 @@ async function refreshChannels() {
 
     const wrap = document.getElementById('channelsTableWrap');
     if (channelsCache.length === 0) {
-      wrap.innerHTML = '<div class="empty">등록된 채널이 없습니다. 우측 상단의 <b>+ 채널 추가</b> 버튼을 눌러 시작해 보세요.</div>';
+      wrap.innerHTML = '<div class="empty-note">등록된 채널이 없습니다. 오른쪽 패널에서 첫 채널을 추가하세요.</div>';
       return;
     }
 
     wrap.innerHTML = `
-      <table>
+      <table class="ledger">
         <thead>
-          <tr><th>채널</th><th>상태</th><th>영상 수</th><th>용량</th><th>마지막 동기화</th><th>작업</th></tr>
+          <tr>
+            <th>채널</th>
+            <th>상태</th>
+            <th style="text-align:right;">영상</th>
+            <th style="text-align:right;">용량</th>
+            <th>최근 동기화</th>
+            <th>작업</th>
+          </tr>
         </thead>
         <tbody>
           ${channelsCache.map(c => {
-            const syncBadge = !c.hasSynced
-              ? '<span class="badge">기록 없음</span>'
+            const dotCls = c.enabled ? 'ok' : 'hollow';
+            const syncCell = !c.hasSynced
+              ? '<span style="color:var(--ink-3);">기록 없음</span>'
               : (c.lastExitCode === 0
-                  ? `<span class="badge ok">${esc(c.lastSyncStr)}</span>`
-                  : `<span class="badge err">${esc(c.lastSyncStr)} (code ${c.lastExitCode})</span>`);
+                  ? `<span class="mono">${esc(c.lastSyncStr)}</span>`
+                  : `<span class="mono" style="color:var(--accent);">${esc(c.lastSyncStr)} (err ${c.lastExitCode})</span>`);
             return `
               <tr>
                 <td>
-                  <div><strong>${esc(c.name)}</strong> <span style="color:var(--muted);font-size:0.8rem;">(${esc(c.id)})</span></div>
-                  <div class="url-cell"><a href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(c.url)}</a></div>
+                  <div class="ch-name">${esc(c.name)} <span class="mono" style="font-weight:400;font-size:12px;color:var(--ink-3);">${esc(c.id)}</span></div>
+                  <a class="ch-url" href="${esc(c.url)}" target="_blank" rel="noreferrer">${esc(c.url)}</a>
                 </td>
-                <td>${c.enabled ? '<span class="badge ok">활성</span>' : '<span class="badge warn">일시정지</span>'}</td>
-                <td>${c.videoCount.toLocaleString()}</td>
-                <td>${esc(c.diskSizeHuman)}</td>
-                <td>${syncBadge}</td>
+                <td style="white-space:nowrap;">
+                  <span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;">
+                    <span class="status-dot ${dotCls}"></span>${c.enabled ? '활성' : '중지'}
+                  </span>
+                </td>
+                <td class="mono" style="text-align:right;">${c.videoCount.toLocaleString()}</td>
+                <td class="mono" style="text-align:right;white-space:nowrap;">${esc(c.diskSizeHuman)}</td>
+                <td style="font-size:12px;white-space:nowrap;">${syncCell}</td>
                 <td>
-                  <div class="row-actions">
+                  <div class="row-ops">
                     <button class="sm primary" onclick="syncChannel('${esc(c.id)}', false)">동기화</button>
-                    <button class="sm" onclick="syncChannel('${esc(c.id)}', true)">시뮬레이션</button>
-                    <button class="sm" onclick="openChannelModal('${esc(c.id)}')">편집</button>
-                    <button class="sm" onclick="viewChannelLog('${esc(c.id)}')">로그</button>
-                    <button class="sm danger" onclick="deleteChannel('${esc(c.id)}')">삭제</button>
+                    <button class="sm" onclick="syncChannel('${esc(c.id)}', true)">시뮬</button>
+                    <button class="sm ghost" onclick="loadChannelIntoEditor('${esc(c.id)}')">편집</button>
+                    <button class="sm ghost" onclick="viewChannelLog('${esc(c.id)}')">로그</button>
+                    <button class="sm danger-text" onclick="deleteChannel('${esc(c.id)}')">삭제</button>
                   </div>
                 </td>
               </tr>`;
@@ -855,49 +1652,49 @@ async function refreshChannels() {
   }
 }
 
-function openChannelModal(id) {
-  const isEdit = Boolean(id);
-  document.getElementById('c_mode').value = isEdit ? 'edit' : 'add';
-  document.getElementById('modalTitle').textContent = isEdit ? `채널 편집 (${id})` : '새 채널 추가';
-  const idInput = document.getElementById('c_id');
-  idInput.disabled = isEdit;
-
-  if (isEdit) {
-    const ch = channelsCache.find(c => c.id === id);
-    if (!ch) return;
-    idInput.value = ch.id;
-    document.getElementById('c_name').value = ch.name;
-    document.getElementById('c_url').value = ch.url;
-    document.getElementById('c_enabled').value = ch.enabled ? 'true' : 'false';
-    const o = ch.overrides || {};
-    TRI_FIELDS.forEach(([k]) => {
-      document.getElementById('c_' + k).value = o[k] === true ? 'true' : (o[k] === false ? 'false' : 'inherit');
-    });
-    document.getElementById('c_maxResolution').value = o.maxResolution ?? '';
-    document.getElementById('c_mergeFormat').value = o.mergeFormat ?? '';
-    document.getElementById('c_subLangs').value = o.subLangs ?? '';
-    document.getElementById('c_cookiesFromBrowser').value = o.cookiesFromBrowser ?? '';
-    document.getElementById('c_cookiesFile').value = o.cookiesFile ?? '';
-    document.getElementById('c_limitRate').value = o.limitRate ?? '';
-    document.getElementById('c_extraArgs').value = o.extraArgs ?? '';
-  } else {
-    document.getElementById('channelForm').reset();
-    idInput.value = '';
-    document.getElementById('c_enabled').value = 'true';
-    TRI_FIELDS.forEach(([k]) => { document.getElementById('c_' + k).value = 'inherit'; });
-  }
-  document.getElementById('channelModal').classList.add('open');
+function resetChannelEditor() {
+  document.getElementById('c_mode').value = 'add';
+  document.getElementById('editorTitle').textContent = '새 채널 추가';
+  document.getElementById('editorSub').textContent = 'URL을 입력하면 ID는 자동으로 채워집니다.';
+  document.getElementById('btnSaveChannel').textContent = '채널 추가';
+  document.getElementById('channelForm').reset();
+  document.getElementById('c_id').disabled = false;
+  document.getElementById('c_enabled').value = 'true';
+  TRI_FIELDS.forEach(([k]) => setTri(k, 'inherit'));
 }
 
-function closeChannelModal() {
-  document.getElementById('channelModal').classList.remove('open');
+function loadChannelIntoEditor(id) {
+  const ch = channelsCache.find(c => c.id === id);
+  if (!ch) return;
+  document.getElementById('c_mode').value = 'edit';
+  document.getElementById('editorTitle').textContent = `채널 편집 — ${ch.id}`;
+  document.getElementById('editorSub').textContent = '상속을 선택하면 전역 설정을 따릅니다.';
+  document.getElementById('btnSaveChannel').textContent = '변경 저장';
+  const idInput = document.getElementById('c_id');
+  idInput.value = ch.id;
+  idInput.disabled = true;
+  document.getElementById('c_name').value = ch.name;
+  document.getElementById('c_url').value = ch.url;
+  document.getElementById('c_enabled').value = ch.enabled ? 'true' : 'false';
+
+  const o = ch.overrides || {};
+  TRI_FIELDS.forEach(([k]) => {
+    setTri(k, o[k] === true ? 'true' : (o[k] === false ? 'false' : 'inherit'));
+  });
+  document.getElementById('c_maxResolution').value = o.maxResolution ?? '';
+  document.getElementById('c_mergeFormat').value = o.mergeFormat ?? '';
+  document.getElementById('c_subLangs').value = o.subLangs ?? '';
+  document.getElementById('c_cookiesFromBrowser').value = o.cookiesFromBrowser ?? '';
+  document.getElementById('c_cookiesFile').value = o.cookiesFile ?? '';
+  document.getElementById('c_limitRate').value = o.limitRate ?? '';
+  document.getElementById('c_extraArgs').value = o.extraArgs ?? '';
 }
 
 async function saveChannel() {
   const mode = document.getElementById('c_mode').value;
   const overrides = {};
   TRI_FIELDS.forEach(([k]) => {
-    const v = document.getElementById('c_' + k).value;
+    const v = triState[k];
     overrides[k] = v === 'inherit' ? null : (v === 'true');
   });
   const mr = document.getElementById('c_maxResolution').value.trim();
@@ -924,9 +1721,9 @@ async function saveChannel() {
       toast('채널 설정을 저장했습니다.');
     } else {
       await api('/api/channels', { method: 'POST', body: JSON.stringify(payload) });
-      toast('새 채널을 추가했습니다.');
+      toast('새 채널을 등록했습니다.');
+      resetChannelEditor();
     }
-    closeChannelModal();
     await refreshChannels();
     await refreshStatus();
   } catch (e) {
@@ -935,10 +1732,11 @@ async function saveChannel() {
 }
 
 async function deleteChannel(id) {
-  if (!confirm(`채널 '${id}'을(를) 설정에서 제거할까요?\n(다운로드된 파일은 삭제되지 않습니다)`)) return;
+  if (!confirm(`채널 '${id}'을(를) 목록에서 제거할까요?\n다운로드된 파일은 디스크에 그대로 남습니다.`)) return;
   try {
     await api('/api/channels/' + encodeURIComponent(id), { method: 'DELETE' });
-    toast(`채널 '${id}' 제거 완료`);
+    toast(`'${id}' 제거 완료`);
+    if (document.getElementById('c_id').value === id) resetChannelEditor();
     await refreshChannels();
     await refreshStatus();
   } catch (e) {
@@ -949,7 +1747,7 @@ async function deleteChannel(id) {
 async function syncChannel(id, dryRun) {
   try {
     await api('/api/sync/' + encodeURIComponent(id), { method: 'POST', body: JSON.stringify({ dryRun }) });
-    toast(`'${id}' ${dryRun ? '시뮬레이션' : '동기화'}을 대기열에 등록했습니다.`);
+    toast(`'${id}' ${dryRun ? '시뮬레이션' : '동기화'}을 대기열에 올렸습니다.`);
     await refreshStatus();
   } catch (e) {
     toast('요청 실패: ' + e.message);
@@ -959,7 +1757,7 @@ async function syncChannel(id, dryRun) {
 async function syncAll(dryRun) {
   try {
     await api('/api/sync-all', { method: 'POST', body: JSON.stringify({ dryRun }) });
-    toast(`전체 채널 ${dryRun ? '시뮬레이션' : '동기화'}을 대기열에 등록했습니다.`);
+    toast(`전체 채널 ${dryRun ? '시뮬레이션' : '동기화'}을 대기열에 올렸습니다.`);
     await refreshStatus();
   } catch (e) {
     toast('요청 실패: ' + e.message);
@@ -969,13 +1767,13 @@ async function syncAll(dryRun) {
 async function stopJob() {
   try {
     await api('/api/stop', { method: 'POST', body: '{}' });
-    toast('중지 신호를 보냈습니다.');
+    toast('작업 중지 신호를 전송했습니다.');
   } catch (e) {
     toast('중지 실패: ' + e.message);
   }
 }
 
-/* ===== Logs (SSE) ===== */
+/* ===== Logs ===== */
 function connectLogStream() {
   if (sse) sse.close();
   sse = new EventSource('/api/logs/stream');
@@ -994,8 +1792,8 @@ function connectLogStream() {
 }
 
 function viewChannelLog(id) {
-  const tabs = document.querySelectorAll('.tab');
-  switchTab('logs', tabs[2]);
+  const btn = document.querySelector('[data-view="logs"]');
+  switchView('logs', btn);
   document.getElementById('logSource').value = id;
   loadLogSource();
 }
@@ -1004,12 +1802,12 @@ async function loadLogSource() {
   const src = document.getElementById('logSource').value;
   const box = document.getElementById('logBox');
   if (src === '__live__') {
-    box.textContent = liveLines.length ? liveLines.join('\n') : '(실시간 로그 대기 중...)';
+    box.textContent = liveLines.length ? liveLines.join('\n') : '실시간 로그 대기 중...';
     return;
   }
   try {
     const data = await api('/api/logs?channel=' + encodeURIComponent(src));
-    box.textContent = data.text || '(저장된 로그가 없습니다)';
+    box.textContent = data.text || '저장된 로그가 없습니다.';
     box.scrollTop = box.scrollHeight;
   } catch (e) {
     box.textContent = '로그 로드 실패: ' + e.message;
@@ -1021,7 +1819,7 @@ function clearLogView() {
   document.getElementById('logBox').textContent = '';
 }
 
-/* ===== Global Settings & Discord ===== */
+/* ===== Settings & Discord ===== */
 async function loadGlobalConfig() {
   try {
     const c = await api('/api/config');
@@ -1086,7 +1884,7 @@ async function saveGlobalConfig() {
 
   try {
     await api('/api/config', { method: 'PUT', body: JSON.stringify(payload) });
-    toast('설정을 저장했습니다.');
+    toast('전역 설정을 저장했습니다.');
     refreshStatus();
   } catch (e) {
     toast('저장 실패: ' + e.message);
@@ -1101,9 +1899,9 @@ async function testDiscord() {
   };
   try {
     const res = await api('/api/discord/test', { method: 'POST', body: JSON.stringify(payload) });
-    toast(res.message || '전송 성공');
+    toast(res.message || '테스트 알림을 전송했습니다.');
   } catch (e) {
-    toast('Discord 테스트 실패: ' + e.message);
+    toast('전송 실패: ' + e.message);
   }
 }
 
@@ -1137,14 +1935,24 @@ async function installSchedule() {
   const expr = document.getElementById('schedExpr').value.trim();
   try {
     const data = await api('/api/schedule/install', { method: 'POST', body: JSON.stringify({ type, expr }) });
-    toast('스케줄 설치 완료');
+    toast('스케줄을 설치했습니다.');
     document.getElementById('schedPreview').textContent = data.message;
   } catch (e) {
     toast('설치 실패: ' + e.message);
   }
 }
 
-initTriFieldsUI();
+async function copySchedule() {
+  const text = document.getElementById('schedPreview').textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('클립보드에 복사했습니다.');
+  } catch {
+    toast('복사에 실패했습니다.');
+  }
+}
+
+initTriControls();
 refreshStatus();
 refreshChannels();
 searchCatalog(1);
