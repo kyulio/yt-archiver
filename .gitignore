@@ -1,0 +1,11 @@
+bin/
+obj/
+publish/
+archives/
+logs/
+yt-archiver.json
+catalog.json
+*.tmp
+.vs/
+.idea/
+*.user
