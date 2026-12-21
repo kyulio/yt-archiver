@@ -18,6 +18,7 @@ public static class YtDlpCommandBuilder
         var chDir = Path.Combine(cfg.ArchiveDir, channel.Id);
         var archiveFile = Path.Combine(chDir, "archive.txt");
 
+        var tpl = string.IsNullOrWhiteSpace(opt.OutputTemplate) ? DefaultTemplate : opt.OutputTemplate!;
         var args = new List<string>
         {
             "--newline",
@@ -26,8 +27,24 @@ public static class YtDlpCommandBuilder
             "--continue",
             "--download-archive", archiveFile,
             "-P", chDir,
-            "-o", string.IsNullOrWhiteSpace(opt.OutputTemplate) ? DefaultTemplate : opt.OutputTemplate!
+            "-o", tpl
         };
+
+        if (opt.OrganizeSubfolders ?? true)
+        {
+            var (dirPart, filePart) = SplitTemplateDirAndFile(tpl);
+            string SubPath(string folder) => string.IsNullOrEmpty(dirPart)
+                ? $"{folder}/{filePart}"
+                : $"{dirPart}/{folder}/{filePart}";
+
+            args.Add("-o"); args.Add($"subtitle:{SubPath("subtitles")}");
+            args.Add("-o"); args.Add($"thumbnail:{SubPath("thumbnails")}");
+            args.Add("-o"); args.Add($"infojson:{SubPath("metadata")}");
+            args.Add("-o"); args.Add($"description:{SubPath("metadata")}");
+            args.Add("-o"); args.Add("pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s");
+            args.Add("-o"); args.Add("pl_description:metadata/%(title).120B [%(id)s].%(ext)s");
+            args.Add("-o"); args.Add("pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s");
+        }
 
         if (!string.IsNullOrWhiteSpace(cfg.FfmpegBin) &&
             !cfg.FfmpegBin.Equals("ffmpeg", StringComparison.OrdinalIgnoreCase))
@@ -200,6 +217,14 @@ public static class YtDlpCommandBuilder
         args.Add("--");
         args.Add(channel.Url);
         return args;
+    }
+
+    private static (string DirPart, string FilePart) SplitTemplateDirAndFile(string tpl)
+    {
+        var normalized = tpl.Replace('\\', '/');
+        var slash = normalized.LastIndexOf('/');
+        if (slash < 0) return (string.Empty, normalized);
+        return (normalized[..slash], normalized[(slash + 1)..]);
     }
 
     public static List<string> TokenizeArgs(string input)

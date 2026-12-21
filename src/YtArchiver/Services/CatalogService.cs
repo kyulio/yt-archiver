@@ -277,7 +277,7 @@ public sealed class CatalogService
                     MediaRelPath = ToRelPath(archiveRoot, mediaPath),
                     MediaExt = ext,
                     MediaBytes = fi.Length,
-                    ThumbnailRelPath = FindSiblingThumbnail(archiveRoot, stem),
+                    ThumbnailRelPath = FindVideoThumbnail(archiveRoot, dir, fileName),
                     IndexedAt = DateTimeOffset.UtcNow
                 };
                 target[key] = entry;
@@ -309,19 +309,18 @@ public sealed class CatalogService
             if (string.IsNullOrWhiteSpace(videoId)) return null;
 
             var stem = infoPath[..^".info.json".Length];
-            var dir = Path.GetDirectoryName(infoPath) ?? archiveRoot;
+            var infoDir = Path.GetDirectoryName(infoPath) ?? archiveRoot;
             var baseName = Path.GetFileName(stem);
 
-            string? mediaPath = null;
-            foreach (var ext in MediaExts)
+            // Support both organized (<videoDir>/metadata/<name>.info.json) and flat (<videoDir>/<name>.info.json)
+            var videoDir = Path.GetFileName(infoDir).Equals("metadata", StringComparison.OrdinalIgnoreCase)
+                ? (Directory.GetParent(infoDir)?.FullName ?? infoDir)
+                : infoDir;
+
+            string? mediaPath = FindVideoMedia(videoDir, infoDir, baseName, videoId);
+            if (mediaPath is not null)
             {
-                var p = stem + ext;
-                if (File.Exists(p))
-                {
-                    mediaPath = p;
-                    matchedMedia.Add(p);
-                    break;
-                }
+                matchedMedia.Add(mediaPath);
             }
 
             long mediaBytes = 0;
@@ -334,27 +333,37 @@ public sealed class CatalogService
 
             var subs = new List<SubtitleFileRef>();
             var hasLiveChat = false;
-            try
+            var seenSubPaths = new HashSet<string>(StringComparer.Ordinal);
+            string[] subSearchDirs = [Path.Combine(videoDir, "subtitles"), videoDir];
+            foreach (var subDir in subSearchDirs)
             {
-                foreach (var f in Directory.EnumerateFiles(dir))
+                if (!Directory.Exists(subDir)) continue;
+                try
                 {
-                    var fn = Path.GetFileName(f);
-                    if (!fn.StartsWith(baseName + ".", StringComparison.Ordinal)) continue;
-                    var tail = fn[(baseName.Length + 1)..];
-                    if (tail.Equals("live_chat.json", StringComparison.OrdinalIgnoreCase))
+                    foreach (var f in Directory.EnumerateFiles(subDir))
                     {
-                        hasLiveChat = true;
-                        continue;
-                    }
-                    var ext = Path.GetExtension(tail).ToLowerInvariant();
-                    if (SubExts.Contains(ext))
-                    {
-                        var lang = tail[..^ext.Length];
-                        subs.Add(new SubtitleFileRef { Lang = lang, RelPath = ToRelPath(archiveRoot, f) });
+                        var fn = Path.GetFileName(f);
+                        if (!fn.StartsWith(baseName + ".", StringComparison.Ordinal)) continue;
+                        var tail = fn[(baseName.Length + 1)..];
+                        if (tail.Equals("live_chat.json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasLiveChat = true;
+                            continue;
+                        }
+                        var ext = Path.GetExtension(tail).ToLowerInvariant();
+                        if (SubExts.Contains(ext))
+                        {
+                            var rel = ToRelPath(archiveRoot, f);
+                            if (seenSubPaths.Add(rel))
+                            {
+                                var lang = tail[..^ext.Length];
+                                subs.Add(new SubtitleFileRef { Lang = lang, RelPath = rel });
+                            }
+                        }
                     }
                 }
+                catch { }
             }
-            catch { }
 
             var tags = new List<string>();
             if (root.TryGetProperty("tags", out var tagsEl) && tagsEl.ValueKind == JsonValueKind.Array)
@@ -396,7 +405,7 @@ public sealed class CatalogService
                 MediaRelPath = mediaPath is not null ? ToRelPath(archiveRoot, mediaPath) : null,
                 MediaExt = mediaExt,
                 MediaBytes = mediaBytes,
-                ThumbnailRelPath = FindSiblingThumbnail(archiveRoot, stem),
+                ThumbnailRelPath = FindVideoThumbnail(archiveRoot, videoDir, baseName),
                 InfoJsonRelPath = ToRelPath(archiveRoot, infoPath),
                 Subtitles = subs,
                 HasLiveChat = hasLiveChat,
@@ -409,12 +418,48 @@ public sealed class CatalogService
         }
     }
 
-    private static string? FindSiblingThumbnail(string archiveRoot, string stem)
+    private static string? FindVideoMedia(string videoDir, string infoDir, string baseName, string videoId)
     {
-        foreach (var ext in ThumbExts)
+        string[] dirs = videoDir == infoDir ? [videoDir] : [videoDir, infoDir];
+        foreach (var d in dirs)
         {
-            var p = stem + ext;
-            if (File.Exists(p)) return ToRelPath(archiveRoot, p);
+            foreach (var ext in MediaExts)
+            {
+                var p = Path.Combine(d, baseName + ext);
+                if (File.Exists(p)) return p;
+            }
+        }
+        // Fallback: match by [videoId] inside videoDir
+        if (Directory.Exists(videoDir))
+        {
+            try
+            {
+                var idTag = $"[{videoId}]";
+                foreach (var f in Directory.EnumerateFiles(videoDir))
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    if (MediaExts.Contains(ext) && Path.GetFileName(f).Contains(idTag, StringComparison.Ordinal))
+                    {
+                        return f;
+                    }
+                }
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private static string? FindVideoThumbnail(string archiveRoot, string videoDir, string baseName)
+    {
+        string[] dirs = [Path.Combine(videoDir, "thumbnails"), videoDir];
+        foreach (var d in dirs)
+        {
+            if (!Directory.Exists(d)) continue;
+            foreach (var ext in ThumbExts)
+            {
+                var p = Path.Combine(d, baseName + ext);
+                if (File.Exists(p)) return ToRelPath(archiveRoot, p);
+            }
         }
         return null;
     }

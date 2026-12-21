@@ -153,6 +153,7 @@ public sealed partial class ConfigStore
         if (string.IsNullOrWhiteSpace(loaded.YtDlpBin)) loaded.YtDlpBin = "yt-dlp";
         if (string.IsNullOrWhiteSpace(loaded.FfmpegBin)) loaded.FfmpegBin = "ffmpeg";
         loaded.Defaults ??= ArchiveOptions.CreateGlobalDefaults();
+        loaded.Defaults.OrganizeSubfolders ??= true;
         loaded.Discord ??= new DiscordConfig();
         loaded.Scheduler ??= new SchedulerConfig();
         loaded.Channels ??= [];

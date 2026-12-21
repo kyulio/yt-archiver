@@ -497,6 +497,7 @@ static bool ApplyOptionKeyValue(ArchiveOptions o, string key, string val)
         case "cookies_from_browser": o.CookiesFromBrowser = val; return true;
         case "cookies_file": o.CookiesFile = val; return true;
         case "output_template": o.OutputTemplate = val; return true;
+        case "organize_subfolders": o.OrganizeSubfolders = ParseNullableBool(val); return true;
         case "extra_args": o.ExtraArgs = val; return true;
         case "max_channel_size_gb": o.MaxChannelSizeGb = val.Equals("inherit", StringComparison.OrdinalIgnoreCase) ? null : Math.Max(0, double.Parse(val, System.Globalization.CultureInfo.InvariantCulture)); return true;
         default: return false;
@@ -545,6 +546,8 @@ static bool ParseArchiveFlags(
             case "--no-comments": opts.WriteComments = false; break;
             case "--live-chat": opts.LiveChat = true; break;
             case "--no-live-chat": opts.LiveChat = false; break;
+            case "--organize-subfolders": opts.OrganizeSubfolders = true; break;
+            case "--flat-folder": opts.OrganizeSubfolders = false; break;
             case "--cookies-browser" when i + 1 < args.Count: opts.CookiesFromBrowser = args[++i]; break;
             case "--cookies-file" when i + 1 < args.Count: opts.CookiesFile = args[++i]; break;
             case "--limit-rate" when i + 1 < args.Count: opts.LimitRate = args[++i]; break;

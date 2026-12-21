@@ -22,6 +22,7 @@ SUB_FORMAT="srt/best"
 EMBED_SUBS=0
 WRITE_COMMENTS=1
 LIVE_CHAT=1
+ORGANIZE_SUBFOLDERS=1
 
 # Rate limiting & retries
 SLEEP_MIN=3
@@ -62,6 +63,7 @@ Options:
   --embed-subs             Embed subtitles into video
   --no-comments            Skip comments
   --no-live-chat           Skip live chat replay
+  --flat-folder            Save media/subs/metadata/thumbs in one flat video folder
   --cookies-browser <name> Load cookies from browser (firefox, chrome, chromium, brave...)
   --cookies-file <path>    Load cookies from Netscape cookies.txt
   --limit-rate <rate>      Bandwidth limit (e.g. 5M)
@@ -90,6 +92,7 @@ while [[ $# -gt 0 ]]; do
     --embed-subs) EMBED_SUBS=1; shift ;;
     --no-comments) WRITE_COMMENTS=0; shift ;;
     --no-live-chat) LIVE_CHAT=0; shift ;;
+    --flat-folder) ORGANIZE_SUBFOLDERS=0; shift ;;
     --cookies-browser) COOKIES_BROWSER="$2"; shift 2 ;;
     --cookies-file) COOKIES_FILE="$2"; shift 2 ;;
     --limit-rate) LIMIT_RATE="$2"; shift 2 ;;
@@ -126,6 +129,9 @@ fi
 TARGET_DIR="${ARCHIVE_DIR}/${CHANNEL_ID}"
 mkdir -p "$TARGET_DIR"
 
+TPL_DIR="%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s]"
+TPL_FILE="%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"
+
 ARGS=(
   --newline
   --ignore-errors
@@ -133,8 +139,20 @@ ARGS=(
   --continue
   --download-archive "${TARGET_DIR}/archive.txt"
   -P "$TARGET_DIR"
-  -o "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s]/%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"
+  -o "${TPL_DIR}/${TPL_FILE}"
 )
+
+if [[ "$ORGANIZE_SUBFOLDERS" -eq 1 ]]; then
+  ARGS+=(
+    -o "subtitle:${TPL_DIR}/subtitles/${TPL_FILE}"
+    -o "thumbnail:${TPL_DIR}/thumbnails/${TPL_FILE}"
+    -o "infojson:${TPL_DIR}/metadata/${TPL_FILE}"
+    -o "description:${TPL_DIR}/metadata/${TPL_FILE}"
+    -o "pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s"
+    -o "pl_description:metadata/%(title).120B [%(id)s].%(ext)s"
+    -o "pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s"
+  )
+fi
 
 if [[ "$DOWNLOAD_VIDEO" -eq 0 ]]; then
   ARGS+=(--skip-download)

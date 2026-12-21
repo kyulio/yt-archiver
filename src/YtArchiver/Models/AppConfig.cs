@@ -81,6 +81,7 @@ public sealed class ArchiveOptions
 
     // Output & advanced
     public string? OutputTemplate { get; set; }
+    public bool? OrganizeSubfolders { get; set; } // subtitles/, metadata/, thumbnails/ inside each video folder
     public string? ExtraArgs { get; set; }
     public double? MaxChannelSizeGb { get; set; } // null = inherit/unlimited, 0 = unlimited
 
@@ -121,6 +122,7 @@ public sealed class ArchiveOptions
         CookiesFile = "",
 
         OutputTemplate = "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s]/%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s",
+        OrganizeSubfolders = true,
         ExtraArgs = ""
     };
 
@@ -175,6 +177,7 @@ public sealed class ArchiveOptions
             CookiesFromBrowser = ResolveStr(g.CookiesFromBrowser, o.CookiesFromBrowser),
             CookiesFile = ResolveStr(g.CookiesFile, o.CookiesFile),
             OutputTemplate = ResolveStr(g.OutputTemplate, o.OutputTemplate),
+            OrganizeSubfolders = o.OrganizeSubfolders ?? g.OrganizeSubfolders,
             ExtraArgs = ResolveStr(g.ExtraArgs, o.ExtraArgs),
             MaxChannelSizeGb = o.MaxChannelSizeGb ?? g.MaxChannelSizeGb
         };
@@ -211,6 +214,7 @@ public sealed class ArchiveOptions
         CookiesFromBrowser = o.CookiesFromBrowser,
         CookiesFile = o.CookiesFile,
         OutputTemplate = o.OutputTemplate,
+        OrganizeSubfolders = o.OrganizeSubfolders,
         ExtraArgs = o.ExtraArgs,
         MaxChannelSizeGb = o.MaxChannelSizeGb
     };

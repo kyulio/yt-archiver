@@ -770,6 +770,7 @@ details.fold[open] summary::after { content: "−"; }
             <label class="check-row"><span>자동 생성 자막 포함</span><input type="checkbox" id="g_writeAutoSubs"></label>
             <label class="check-row"><span>댓글 아카이브</span><input type="checkbox" id="g_writeComments"></label>
             <label class="check-row"><span>라이브 채팅 리플레이</span><input type="checkbox" id="g_liveChat"></label>
+            <label class="check-row"><span>하위 폴더 정리 (subtitles / metadata / thumbnails)</span><input type="checkbox" id="g_organizeSubfolders"></label>
           </div>
         </div>
 
@@ -963,7 +964,8 @@ const TRI_FIELDS = [
   ['writeAutoSubs', '자동 자막'],
   ['embedSubs', '자막 임베드'],
   ['writeComments', '댓글 아카이브'],
-  ['liveChat', '라이브 채팅 리플레이']
+  ['liveChat', '라이브 채팅 리플레이'],
+  ['organizeSubfolders', '하위 폴더 정리 (sub/meta/thumb)']
 ];
 
 function mediaModeFromOpts(o, allowInherit) {

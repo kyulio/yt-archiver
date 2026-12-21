@@ -110,6 +110,12 @@ static void TestCommandBuilderToggles(string tmpRoot)
 
     var allSubsNoChat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { SubLangs = "all", LiveChat = false });
     Assert(allSubsNoChat.Contains("all,-live_chat"), "all subs without live chat excludes live_chat");
+    Assert(allOn.Any(a => a.StartsWith("subtitle:") && a.Contains("/subtitles/")), "organized subtitle subfolder");
+    Assert(allOn.Any(a => a.StartsWith("infojson:") && a.Contains("/metadata/")), "organized metadata subfolder");
+    Assert(allOn.Any(a => a.StartsWith("thumbnail:") && a.Contains("/thumbnails/")), "organized thumbnail subfolder");
+
+    var flat = YtDlpCommandBuilder.BuildArgs(cfg, ch, new ArchiveOptions { OrganizeSubfolders = false });
+    Assert(!flat.Any(a => a.StartsWith("subtitle:")), "flat layout disables per-type output paths");
     Console.WriteLine("[PASS] yt-dlp command builder & toggles");
 }
 
@@ -146,9 +152,36 @@ static async Task TestCatalogSearchAndCommentsAsync(string tmpRoot)
     File.WriteAllText(stem + ".ko.srt", "1\n00:00:01,000 --> 00:00:03,000\n안녕하세요\n", Encoding.UTF8);
     File.WriteAllText(stem + ".live_chat.json", "{}\n", Encoding.UTF8);
 
+    // Also add an organized-subfolder video (metadata/, thumbnails/, subtitles/)
+    var orgDir = Path.Combine(snap.ArchiveDir, "techch", "2026-12-02 - Organized Video [xyz98765432]");
+    Directory.CreateDirectory(Path.Combine(orgDir, "metadata"));
+    Directory.CreateDirectory(Path.Combine(orgDir, "thumbnails"));
+    Directory.CreateDirectory(Path.Combine(orgDir, "subtitles"));
+    const string orgBase = "2026-12-02 - Organized Video [xyz98765432]";
+    File.WriteAllText(Path.Combine(orgDir, "metadata", orgBase + ".info.json"), """
+    {
+      "id": "xyz98765432",
+      "title": "하위 폴더 정리 테스트",
+      "uploader": "Tech Channel",
+      "upload_date": "20261202",
+      "duration": 180
+    }
+    """, Encoding.UTF8);
+    File.WriteAllBytes(Path.Combine(orgDir, orgBase + ".mkv"), new byte[4096]);
+    File.WriteAllBytes(Path.Combine(orgDir, "thumbnails", orgBase + ".jpg"), new byte[256]);
+    File.WriteAllText(Path.Combine(orgDir, "subtitles", orgBase + ".en.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHi\n", Encoding.UTF8);
+    File.WriteAllText(Path.Combine(orgDir, "subtitles", orgBase + ".live_chat.json"), "{}\n", Encoding.UTF8);
+
     var catalog = new CatalogService(store);
     var indexed = await catalog.RebuildAllAsync();
-    Assert(indexed == 1, $"expected 1 indexed, got {indexed}");
+    Assert(indexed == 2, $"expected 2 indexed (flat + organized), got {indexed}");
+
+    var orgItem = catalog.GetByKey("techch:xyz98765432");
+    Assert(orgItem is not null, "organized video indexed");
+    Assert(orgItem!.MediaBytes == 4096 && orgItem.MediaExt == "mkv", "organized media resolved");
+    Assert(orgItem.ThumbnailRelPath is not null && orgItem.ThumbnailRelPath.Contains("thumbnails/"), "organized thumb resolved");
+    Assert(orgItem.Subtitles.Count == 1 && orgItem.Subtitles[0].Lang == "en", "organized subtitle resolved");
+    Assert(orgItem.HasLiveChat, "organized live chat resolved");
 
     var search1 = catalog.Search(new CatalogQuery { Search = "크로스플랫폼 디스코드" });
     Assert(search1.Total == 1, "multi-term Korean search");

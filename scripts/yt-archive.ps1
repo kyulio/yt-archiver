@@ -27,6 +27,7 @@ param(
     [switch]$EmbedSubs,
     [switch]$NoComments,
     [switch]$NoLiveChat,
+    [switch]$FlatFolder,
 
     [int]$SleepMin = 3,
     [int]$SleepMax = 8,
@@ -65,13 +66,28 @@ $targetDir = Join-Path $ArchiveDir $Id
 New-Item -ItemType Directory -Force -Path $targetDir | Out-Null
 $archiveFile = Join-Path $targetDir "archive.txt"
 
+$tplDir = "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s]"
+$tplFile = "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"
+
 $argsList = [System.Collections.Generic.List[string]]::new()
 $argsList.AddRange([string[]]@(
     "--newline", "--ignore-errors", "--no-overwrites", "--continue",
     "--download-archive", $archiveFile,
     "-P", $targetDir,
-    "-o", "%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s]/%(upload_date>%Y-%m-%d)s - %(title).120B [%(id)s].%(ext)s"
+    "-o", "$tplDir/$tplFile"
 ))
+
+if (-not $FlatFolder) {
+    $argsList.AddRange([string[]]@(
+        "-o", "subtitle:$tplDir/subtitles/$tplFile",
+        "-o", "thumbnail:$tplDir/thumbnails/$tplFile",
+        "-o", "infojson:$tplDir/metadata/$tplFile",
+        "-o", "description:$tplDir/metadata/$tplFile",
+        "-o", "pl_infojson:metadata/%(title).120B [%(id)s].%(ext)s",
+        "-o", "pl_description:metadata/%(title).120B [%(id)s].%(ext)s",
+        "-o", "pl_thumbnail:thumbnails/%(title).120B [%(id)s].%(ext)s"
+    ))
+}
 
 if ($NoVideo) {
     $argsList.Add("--skip-download")
