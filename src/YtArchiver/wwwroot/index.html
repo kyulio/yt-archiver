@@ -729,11 +729,23 @@ details.fold[open] summary::after { content: "−"; }
             <div class="field"><label for="g_maxArchiveSizeGb">최대 아카이브 용량 (GB, 0 = 무제한)</label><input type="number" id="g_maxArchiveSizeGb" min="0" step="0.5"></div>
             <div class="field"><label for="g_minFreeSpaceGb">최소 여유 공간 유지 (GB, 0 = 미사용)</label><input type="number" id="g_minFreeSpaceGb" min="0" step="0.5"></div>
             <div class="field">
-              <label for="g_mergeFormat">병합 컨테이너</label>
+              <label for="g_mediaMode">미디어 다운로드 방식</label>
+              <select id="g_mediaMode" onchange="syncMediaModeUI()">
+                <option value="video">영상 + 오디오</option>
+                <option value="audio">오디오만 추출</option>
+                <option value="none">미디어 제외 (메타데이터·자막·댓글만)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="g_mergeFormat" id="g_mergeFormatLabel">병합 컨테이너</label>
               <select id="g_mergeFormat">
                 <option value="mkv">mkv</option>
                 <option value="mp4">mp4 (브라우저 재생 호환)</option>
                 <option value="webm">webm</option>
+                <option value="opus">opus (오디오)</option>
+                <option value="mp3">mp3 (오디오)</option>
+                <option value="m4a">m4a (오디오)</option>
+                <option value="flac">flac (오디오)</option>
               </select>
             </div>
             <div class="field"><label for="g_maxResolution">최대 해상도 (0 = 원본)</label><input type="number" id="g_maxResolution" min="0"></div>
@@ -749,10 +761,8 @@ details.fold[open] summary::after { content: "−"; }
             </div>
           </div>
 
-          <div class="group-label">기본 아카이브 항목</div>
+          <div class="group-label">함께 저장할 항목</div>
           <div class="check-list">
-            <label class="check-row"><span>영상 다운로드</span><input type="checkbox" id="g_downloadVideo"></label>
-            <label class="check-row"><span>오디오만 추출</span><input type="checkbox" id="g_audioOnly"></label>
             <label class="check-row"><span>메타데이터 (.info.json)</span><input type="checkbox" id="g_writeInfoJson"></label>
             <label class="check-row"><span>영상 설명 (.description)</span><input type="checkbox" id="g_writeDescription"></label>
             <label class="check-row"><span>썸네일 저장 (.jpg)</span><input type="checkbox" id="g_writeThumbnail"></label>
@@ -944,8 +954,6 @@ details.fold[open] summary::after { content: "−"; }
 
 <script>
 const TRI_FIELDS = [
-  ['downloadVideo', '영상 다운로드'],
-  ['audioOnly', '오디오만 추출'],
   ['writeInfoJson', '메타데이터 (.info.json)'],
   ['writeDescription', '영상 설명 (.description)'],
   ['writeThumbnail', '썸네일 저장'],
@@ -957,6 +965,36 @@ const TRI_FIELDS = [
   ['writeComments', '댓글 아카이브'],
   ['liveChat', '라이브 채팅 리플레이']
 ];
+
+function mediaModeFromOpts(o, allowInherit) {
+  if (allowInherit && o.downloadVideo == null && o.audioOnly == null) return 'inherit';
+  if (o.downloadVideo === false) return 'none';
+  if (o.audioOnly === true) return 'audio';
+  return 'video';
+}
+
+function applyMediaModeToOpts(mode, target) {
+  if (mode === 'inherit') {
+    target.downloadVideo = null;
+    target.audioOnly = null;
+  } else if (mode === 'none') {
+    target.downloadVideo = false;
+    target.audioOnly = false;
+  } else if (mode === 'audio') {
+    target.downloadVideo = true;
+    target.audioOnly = true;
+  } else {
+    target.downloadVideo = true;
+    target.audioOnly = false;
+  }
+}
+
+function syncMediaModeUI() {
+  const mode = document.getElementById('g_mediaMode').value;
+  document.getElementById('g_maxResolution').disabled = (mode !== 'video');
+  document.getElementById('g_mergeFormat').disabled = (mode === 'none');
+  document.getElementById('g_mergeFormatLabel').textContent = mode === 'audio' ? '오디오 포맷' : '병합 컨테이너';
+}
 
 let channelsCache = [];
 let catalogItems = [];
@@ -1045,7 +1083,16 @@ function switchSettingsTab(name, btn) {
 }
 
 function initTriSelects() {
-  document.getElementById('triOverrides').innerHTML = TRI_FIELDS.map(([k, label]) => `
+  document.getElementById('triOverrides').innerHTML = `
+    <div class="ov-row">
+      <span>미디어 다운로드 방식</span>
+      <select id="c_mediaMode">
+        <option value="inherit">기본값</option>
+        <option value="video">영상 + 오디오</option>
+        <option value="audio">오디오만</option>
+        <option value="none">미디어 제외</option>
+      </select>
+    </div>` + TRI_FIELDS.map(([k, label]) => `
     <div class="ov-row">
       <span>${label}</span>
       <select id="c_${k}">
@@ -1343,6 +1390,7 @@ function openChannelDrawer(id) {
     document.getElementById('c_url').value = ch.url;
     document.getElementById('c_enabled').value = ch.enabled ? 'true' : 'false';
     const o = ch.overrides || {};
+    document.getElementById('c_mediaMode').value = mediaModeFromOpts(o, true);
     TRI_FIELDS.forEach(([k]) => {
       document.getElementById('c_' + k).value = o[k] === true ? 'true' : (o[k] === false ? 'false' : 'inherit');
     });
@@ -1358,6 +1406,7 @@ function openChannelDrawer(id) {
     document.getElementById('channelForm').reset();
     idEl.value = '';
     document.getElementById('c_enabled').value = 'true';
+    document.getElementById('c_mediaMode').value = 'inherit';
     TRI_FIELDS.forEach(([k]) => { document.getElementById('c_' + k).value = 'inherit'; });
   }
   document.getElementById('channelDrawerBg').classList.add('open');
@@ -1370,6 +1419,7 @@ function closeChannelDrawer() {
 async function saveChannel() {
   const mode = document.getElementById('c_mode').value;
   const overrides = {};
+  applyMediaModeToOpts(document.getElementById('c_mediaMode').value, overrides);
   TRI_FIELDS.forEach(([k]) => {
     const v = document.getElementById('c_' + k).value;
     overrides[k] = v === 'inherit' ? null : (v === 'true');
@@ -1529,11 +1579,13 @@ async function loadGlobalConfig() {
     document.getElementById('s_intervalMinutes').value = sched.intervalMinutes || 360;
     document.getElementById('s_runOnStartup').checked = Boolean(sched.runOnStartup);
 
+    document.getElementById('g_mediaMode').value = mediaModeFromOpts(d, false);
     TRI_FIELDS.forEach(([k]) => { document.getElementById('g_' + k).checked = Boolean(d[k]); });
     ['videoFormat','mergeFormat','subLangs','subFormat','limitRate','cookiesFromBrowser','cookiesFile','outputTemplate','extraArgs']
       .forEach(k => { document.getElementById('g_' + k).value = d[k] ?? ''; });
     ['maxResolution','sleepInterval','maxSleepInterval','sleepRequests','sleepSubtitles','retries','fragmentRetries','wrapperRetries','wrapperRetryDelay']
       .forEach(k => { document.getElementById('g_' + k).value = d[k] ?? 0; });
+    syncMediaModeUI();
   } catch (e) {
     toast('설정 로드 실패: ' + e.message);
   }
@@ -1541,6 +1593,7 @@ async function loadGlobalConfig() {
 
 async function saveGlobalConfig() {
   const defaults = {};
+  applyMediaModeToOpts(document.getElementById('g_mediaMode').value, defaults);
   TRI_FIELDS.forEach(([k]) => { defaults[k] = document.getElementById('g_' + k).checked; });
   ['videoFormat','mergeFormat','subLangs','subFormat','limitRate','cookiesFromBrowser','cookiesFile','outputTemplate','extraArgs']
     .forEach(k => { defaults[k] = document.getElementById('g_' + k).value.trim(); });

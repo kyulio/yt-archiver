@@ -522,9 +522,9 @@ static bool ParseArchiveFlags(
             case "--url" when ch is not null && i + 1 < args.Count: ch.Url = args[++i]; break;
             case "--enable" when ch is not null: ch.Enabled = true; break;
             case "--disable" when ch is not null: ch.Enabled = false; break;
-            case "--video": opts.DownloadVideo = true; break;
-            case "--no-video": opts.DownloadVideo = false; break;
-            case "--audio-only": opts.AudioOnly = true; break;
+            case "--video": opts.DownloadVideo = true; opts.AudioOnly = false; break;
+            case "--no-video": opts.DownloadVideo = false; opts.AudioOnly = false; break;
+            case "--audio-only": opts.DownloadVideo = true; opts.AudioOnly = true; break;
             case "--no-audio-only": opts.AudioOnly = false; break;
             case "--max-res" when i + 1 < args.Count: opts.MaxResolution = int.Parse(args[++i]); break;
             case "--merge-format" when i + 1 < args.Count: opts.MergeFormat = args[++i]; break;
