@@ -21,8 +21,8 @@ param(
     [switch]$NoThumbnail,
     [switch]$EmbedThumbnail,
     [switch]$NoSubs,
-    [switch]$NoAutoSubs,
-    [string]$SubLangs = "ko,en",
+    [switch]$AutoSubs,
+    [string]$SubLangs = "all",
     [string]$SubFormat = "srt/best",
     [switch]$EmbedSubs,
     [switch]$NoComments,
@@ -110,7 +110,7 @@ if (-not $NoVideo -and $EmbedThumbnail) { $argsList.Add("--embed-thumbnail") }
 if (-not $NoVideo) { $argsList.Add("--embed-metadata") }
 
 $wantSubs = -not $NoSubs
-$wantAuto = (-not $NoSubs) -and (-not $NoAutoSubs)
+$wantAuto = (-not $NoSubs) -and $AutoSubs
 $wantChat = -not $NoLiveChat
 
 if ($wantSubs -or $wantChat) { $argsList.Add("--write-subs") }

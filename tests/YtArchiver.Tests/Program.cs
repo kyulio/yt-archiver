@@ -88,8 +88,8 @@ static void TestCommandBuilderToggles(string tmpRoot)
     Assert(allOn.Contains("--write-description"), "description");
     Assert(allOn.Contains("--write-thumbnail"), "thumbnail");
     Assert(allOn.Contains("--write-subs"), "subs");
-    Assert(allOn.Contains("--write-auto-subs"), "auto subs");
-    Assert(allOn.Contains("ko,en,live_chat"), "sub langs + live chat");
+    Assert(!allOn.Contains("--write-auto-subs"), "auto subs off by default");
+    Assert(allOn.Contains("all"), "default sub langs is all");
     Assert(allOn.Contains("--write-comments"), "comments");
 
     var ov = new ArchiveOptions
@@ -97,12 +97,15 @@ static void TestCommandBuilderToggles(string tmpRoot)
         WriteComments = false,
         LiveChat = false,
         WriteThumbnail = false,
+        WriteAutoSubs = true,
+        SubLangs = "ko,en",
         MaxResolution = 720,
         CookiesFromBrowser = "chrome"
     };
     var filtered = YtDlpCommandBuilder.BuildArgs(cfg, ch, ov, dryRun: true);
     Assert(!filtered.Contains("--write-comments"), "comments excluded");
     Assert(!filtered.Contains("--write-thumbnail"), "thumbnail excluded");
+    Assert(filtered.Contains("--write-auto-subs"), "auto subs enabled via override");
     Assert(filtered.Contains("ko,en"), "live chat excluded from langs");
     Assert(filtered.Contains("bestvideo[height<=720]+bestaudio/best[height<=720]/best"), "max res applied");
     Assert(filtered.Contains("--cookies-from-browser") && filtered.Contains("chrome"), "browser cookies");

@@ -102,8 +102,8 @@ public sealed class ArchiveOptions
         EmbedMetadata = true,
 
         WriteSubs = true,
-        WriteAutoSubs = true,
-        SubLangs = "ko,en",
+        WriteAutoSubs = false,
+        SubLangs = "all",
         SubFormat = "srt/best",
         EmbedSubs = false,
 
